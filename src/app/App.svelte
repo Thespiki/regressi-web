@@ -3,6 +3,7 @@
   import MenuBar, { type Menu } from './MenuBar.svelte';
   import Grandeurs from './windows/Grandeurs.svelte';
   import Graphe from './windows/Graphe.svelte';
+  import Fourier from './windows/Fourier.svelte';
   import { app, type Fenetre } from './state.svelte';
   import { ICONES } from './icons';
   import { ouvrirFichier, ouvrirFichierDepose, enregistrer } from './files';
@@ -41,7 +42,7 @@
 
   function voir(f: Fenetre) {
     if (!app.doc) return;
-    if (f === 'grandeurs' || f === 'graphe') app.fenetre = f;
+    if (f === 'grandeurs' || f === 'graphe' || f === 'fourier') app.fenetre = f;
     else pasDisponible({ fourier: 'Fourier', statistique: 'Statistique', grapheParam: 'Graphe des paramètres', grapheEuler: 'Graphe Euler', graphe3D: 'Graphe 3D' }[f]);
   }
 
@@ -233,7 +234,7 @@
     <button class="tb-btn petit" title="Annuler" onclick={nd('Annuler')}>{@html ICONES.annuler}</button>
     <button class="tb-btn" class:actif={ouvert && app.fenetre === 'grandeurs'} onclick={() => voir('grandeurs')} disabled={!ouvert}>{@html ICONES.grandeurs}Grandeurs</button>
     <button class="tb-btn" class:actif={ouvert && app.fenetre === 'graphe'} onclick={() => voir('graphe')} disabled={!ouvert} title="Fenêtre graphique des variables (F5)">{@html ICONES.graphe}Graphe</button>
-    <button class="tb-btn" onclick={() => voir('fourier')} disabled={!ouvert} title="Fenêtre spectre de Fourier">{@html ICONES.fourier}Fourier</button>
+    <button class="tb-btn" class:actif={ouvert && app.fenetre === 'fourier'} onclick={() => voir('fourier')} disabled={!ouvert} title="Fenêtre spectre de Fourier">{@html ICONES.fourier}Fourier</button>
     <button class="tb-btn" onclick={() => voir('statistique')} disabled={!ouvert} title="Fenêtre statistique">{@html ICONES.statistique}Statistique</button>
     <button class="tb-btn" onclick={() => voir('grapheEuler')} disabled={!ouvert}>{@html ICONES.euler}Graphe Euler</button>
   </div>
@@ -279,6 +280,8 @@
       <Grandeurs />
     {:else if app.fenetre === 'graphe'}
       <Graphe />
+    {:else if app.fenetre === 'fourier'}
+      <Fourier />
     {/if}
   </div>
 </div>

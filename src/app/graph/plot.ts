@@ -12,6 +12,8 @@ export interface Courbe {
   points: boolean;
   ligne: boolean;
   nomY: string;
+  /** raies verticales depuis l'axe (spectre de Fourier) */
+  spectre?: boolean;
   /** incertitudes-types : barres d'incertitude (affichées si présentes) */
   ux?: Float64Array;
   uy?: Float64Array;
@@ -187,6 +189,17 @@ export function dessiner(ctx: CanvasRenderingContext2D, largeur: number, hauteur
         if (debut) ctx.moveTo(ex, ey);
         else ctx.lineTo(ex, ey);
         debut = false;
+      }
+      ctx.stroke();
+    }
+    if (c.spectre) {
+      ctx.beginPath();
+      const y0 = versEcranY(Math.max(ymin, Math.min(ymax, 0)));
+      for (let i = 0; i < c.x.length; i++) {
+        if (!Number.isFinite(c.x[i]) || !Number.isFinite(c.y[i])) continue;
+        const ex = Math.round(versEcranX(c.x[i])) + 0.5;
+        ctx.moveTo(ex, y0);
+        ctx.lineTo(ex, versEcranY(c.y[i]));
       }
       ctx.stroke();
     }

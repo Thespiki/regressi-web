@@ -481,3 +481,50 @@ export function chercheEnveloppe(X: ArrayLike<number>, n: number, xe: number[], 
   }
   return env;
 }
+
+/** GetMaxiFFT : amplitude du premier pic important (sans le continu) */
+export function getMaxiFFT(nbre: number, xa: ArrayLike<number>): number {
+  const a = (i: number) => xa[i] ?? 0;
+  let idebut = 0;
+  do idebut++;
+  while (!(idebut > nbre || a(idebut) > a(idebut - 1)));
+  let maxi = 0;
+  for (let i = idebut; i < nbre; i++) if (a(i) > maxi) maxi = a(i);
+  maxi /= 2;
+  let i = idebut;
+  const imax = Math.trunc(nbre / 3);
+  do i++;
+  while (!(i === imax || i > imax || a(i) > maxi));
+  let i0 = i;
+  maxi = a(i);
+  let secondEssai = true;
+  let termine = false;
+  do {
+    i++;
+    if (a(i) > maxi) {
+      i0 = i;
+      maxi = a(i);
+      secondEssai = true;
+      termine = false;
+    } else {
+      termine = !secondEssai;
+      secondEssai = false;
+    }
+  } while (!(i > imax || termine));
+  if (i >= imax) i0 = 1;
+  return a(i0);
+}
+
+/** Raies : maxima locaux au-dessus de precision × fondamental (RemplitColonne de graphfft.pas) */
+export function chercheRaies(f: ArrayLike<number>, xa: ArrayLike<number>, nbre: number, precision = 0.005): { f: number; a: number }[] {
+  const i0 = getFondamental(nbre, xa);
+  const seuil = xa[i0] * precision;
+  let ligne0 = Math.trunc(i0 / 8);
+  if (ligne0 === 0) ligne0 = 1;
+  const r: { f: number; a: number }[] = [];
+  for (let k = ligne0 + 1; k <= nbre - 2; k++) {
+    const z = xa[k];
+    if (z > seuil && z > xa[k - 1] && z > xa[k + 1]) r.push({ f: f[k], a: z });
+  }
+  return r;
+}
