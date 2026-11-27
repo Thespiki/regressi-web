@@ -163,6 +163,7 @@ export function paramEtPrecision(
 /** ChainePrec : écart relatif en % */
 export function chainePrec(prec: number): string {
   if (!(prec < 1)) return ' ???';
-  if (prec > 1e-3) return ' ' + general(prec * 100, 1) + ' %';
+  // un chiffre significatif, comme Regressi, mais sans notation scientifique (« 60 % » et non « 6E1 % »)
+  if (prec > 1e-3) return ' ' + String(Number((prec * 100).toPrecision(1))).replace('.', ',') + ' %';
   return ' <0,1%';
 }
