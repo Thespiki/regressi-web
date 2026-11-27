@@ -5,7 +5,8 @@
   import { pasDisponible } from '../actions';
   import { bornesAuto, couleurDelphi, dessiner, type Courbe, type Repere } from '../graph/plot';
   import { lireConfigGraphe } from '../graph/config';
-  import { formatNombre } from '../format';
+  import { formatNombre, lireNombre } from '../format';
+  import { interpole, penteLocale, pointProche, unitePente } from '../graph/outils';
   import ModelePanel from './ModelePanel.svelte';
   import { ctxVariables, type ContexteGraphe } from '../contexte.svelte';
 
@@ -21,6 +22,41 @@
   let glisse = $state<{ m: number; cote: 'debut' | 'fin'; px: number } | null>(null);
 
   const COULEURS_MODELE = ['#0000ff', '#ff0000', '#008000', '#800080', '#808000', '#008080'];
+
+  // ---- Outils (menu « Outils » de graphvar.dfm) et échelle ----
+  type Outil = 'standard' | 'texte' | 'ligne' | 'gomme' | 'reticule' | 'donnees' | 'modele' | 'tangente' | 'loupe';
+  const MENU_OUTILS: [Outil, string][] = [
+    ['standard', 'Standard'], ['texte', 'Texte'], ['ligne', 'Ligne'], ['gomme', 'Gomme(s)'],
+    ['reticule', 'Réticule libre'], ['donnees', 'Réticule données'], ['modele', 'Réticule modèle'], ['tangente', 'Tangente'],
+  ];
+  let outil = $state<Outil>('standard');
+  let outilAvantLoupe: Outil = 'standard';
+  let menuOutils = $state(false);
+  interface Bornes { xmin: number; xmax: number; ymin: number; ymax: number }
+  /** échelle imposée (loupe, manuelle) ; null = automatique */
+  let vue = $state<Bornes | null>(null);
+  let pileVues: (Bornes | null)[] = [];
+  let bornesCourantes: Bornes = { xmin: 0, xmax: 1, ymin: 0, ymax: 1 };
+  let manuel = $state<Record<keyof Bornes, string> | null>(null);
+  interface Pointe { x: number; y: number; i?: number; nomY?: string; pente?: number }
+  let reticules = $state<Pointe[]>([]);
+  let tangentes = $state<Required<Pick<Pointe, 'x' | 'y' | 'pente'>>[]>([]);
+  type Dessin = { k: 'texte'; x: number; y: number; texte: string } | { k: 'ligne'; x1: number; y1: number; x2: number; y2: number };
+  let dessins = $state<Dessin[]>([]);
+  /** position suivant la souris (réticules, tangente) */
+  let fugitif = $state<Pointe | null>(null);
+  /** rectangle de la loupe ou segment en cours (coordonnées écran) */
+  let trace = $state<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+
+  // Nouveau fichier : échelle automatique, outils effacés
+  $effect(() => {
+    app.doc;
+    vue = null;
+    pileVues = [];
+    reticules = [];
+    tangentes = [];
+    dessins = [];
+  });
 
   $effect(() => {
     app.version;
@@ -124,42 +160,248 @@
     canvas.height = Math.round(h * dpr);
     const ctx = canvas.getContext('2d')!;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const [xmin, xmax] = bornesAuto(c.courbes.map((k) => k.x), true);
-    const [ymin, ymax] = bornesAuto(c.courbes.map((k) => k.y), true);
-    repere = dessiner(ctx, w, h, { nomX: c.nomX, nomY: c.nomY, xmin, xmax, ymin, ymax }, [...c.courbes, ...c.modeles]);
+    let b: Bornes;
+    if (vue) b = vue;
+    else {
+      const [xmin, xmax] = bornesAuto(c.courbes.map((k) => k.x), true);
+      const [ymin, ymax] = bornesAuto(c.courbes.map((k) => k.y), true);
+      b = { xmin, xmax, ymin, ymax };
+    }
+    bornesCourantes = b;
+    repere = dessiner(ctx, w, h, { nomX: c.nomX, nomY: c.nomY, ...b }, [...c.courbes, ...c.modeles]);
+    const r = repere;
     // Bornes de la modélisation : traits pointillés et triangles (déplaçables)
     const X = c.courbes[0]?.x;
-    if (!X || !repere) return;
-    const r = repere;
-    ctx.save();
-    ctx.strokeStyle = '#000';
-    ctx.fillStyle = '#000';
-    ctx.setLineDash([4, 3]);
-    const yMil = (r.haut + r.bas) / 2;
-    for (const b of c.bornes) {
-      for (const cote of ['debut', 'fin'] as const) {
-        const px = g && g.m === b.m && g.cote === cote ? g.px : r.versEcranX(X[cote === 'debut' ? b.debut : b.fin]);
-        if (!Number.isFinite(px)) continue;
-        ctx.beginPath();
-        ctx.moveTo(Math.round(px) + 0.5, r.haut);
-        ctx.lineTo(Math.round(px) + 0.5, r.bas);
-        ctx.stroke();
-        ctx.beginPath();
-        const s = cote === 'debut' ? 1 : -1;
-        ctx.moveTo(px, yMil);
-        ctx.lineTo(px - s * 12, yMil - 8);
-        ctx.lineTo(px - s * 12, yMil + 8);
-        ctx.closePath();
-        ctx.fill();
+    if (X) {
+      ctx.save();
+      ctx.strokeStyle = '#000';
+      ctx.fillStyle = '#000';
+      ctx.setLineDash([4, 3]);
+      const yMil = (r.haut + r.bas) / 2;
+      for (const bo of c.bornes) {
+        for (const cote of ['debut', 'fin'] as const) {
+          const px = g && g.m === bo.m && g.cote === cote ? g.px : r.versEcranX(X[cote === 'debut' ? bo.debut : bo.fin]);
+          if (!Number.isFinite(px)) continue;
+          ctx.beginPath();
+          ctx.moveTo(Math.round(px) + 0.5, r.haut);
+          ctx.lineTo(Math.round(px) + 0.5, r.bas);
+          ctx.stroke();
+          ctx.beginPath();
+          const s = cote === 'debut' ? 1 : -1;
+          ctx.moveTo(px, yMil);
+          ctx.lineTo(px - s * 12, yMil - 8);
+          ctx.lineTo(px - s * 12, yMil + 8);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+    dessinerOutils(ctx, r, reticules, tangentes, dessins, fugitif, trace, outil);
+  });
+
+  /** Réticules, tangentes, dessins et tracés provisoires */
+  function dessinerOutils(
+    g: CanvasRenderingContext2D, r: Repere, ret: Pointe[], tg: typeof tangentes, ds: Dessin[],
+    f: Pointe | null, t: typeof trace, o: Outil,
+  ) {
+    g.save();
+    g.beginPath();
+    g.rect(r.gauche - 10, r.haut - 10, r.droite - r.gauche + 20, r.bas - r.haut + 20);
+    g.clip();
+    g.font = '14px "Segoe UI", system-ui, sans-serif';
+    const etiquette = (texte: string, x: number, y: number, couleur: string, align: CanvasTextAlign = 'left') => {
+      g.textAlign = align;
+      g.textBaseline = 'middle';
+      const w = g.measureText(texte).width;
+      const x0 = align === 'left' ? x : align === 'right' ? x - w : x - w / 2;
+      g.fillStyle = 'rgba(255,255,255,0.85)';
+      g.fillRect(x0 - 3, y - 9, w + 6, 18);
+      g.fillStyle = couleur;
+      g.fillText(texte, x, y);
+    };
+    // dessins
+    g.strokeStyle = '#000';
+    g.lineWidth = 1.5;
+    for (const d of ds) {
+      if (d.k === 'ligne') {
+        g.beginPath();
+        g.moveTo(r.versEcranX(d.x1), r.versEcranY(d.y1));
+        g.lineTo(r.versEcranX(d.x2), r.versEcranY(d.y2));
+        g.stroke();
+      } else {
+        g.fillStyle = '#000';
+        g.textAlign = 'left';
+        g.textBaseline = 'alphabetic';
+        g.fillText(d.texte, r.versEcranX(d.x), r.versEcranY(d.y));
       }
     }
-    ctx.restore();
+    // tangentes
+    const tangente = (p: { x: number; y: number; pente: number }, provisoire: boolean) => {
+      const xa = r.versMondeX(r.gauche), xb = r.versMondeX(r.droite);
+      g.strokeStyle = '#c00000';
+      g.lineWidth = provisoire ? 1 : 1.5;
+      g.setLineDash(provisoire ? [6, 4] : []);
+      g.beginPath();
+      g.moveTo(r.versEcranX(xa), r.versEcranY(p.y + p.pente * (xa - p.x)));
+      g.lineTo(r.versEcranX(xb), r.versEcranY(p.y + p.pente * (xb - p.x)));
+      g.stroke();
+      g.setLineDash([]);
+      g.fillStyle = '#c00000';
+      g.beginPath();
+      g.arc(r.versEcranX(p.x), r.versEcranY(p.y), 3.5, 0, 2 * Math.PI);
+      g.fill();
+    };
+    tg.forEach((p) => tangente(p, false));
+    // réticules : lignes de rappel et valeurs sur les axes
+    const reticule = (p: Pointe, couleur: string, provisoire: boolean) => {
+      const px = r.versEcranX(p.x), py = r.versEcranY(p.y);
+      g.strokeStyle = couleur;
+      g.lineWidth = 1;
+      g.setLineDash(provisoire ? [3, 3] : [6, 3]);
+      g.beginPath();
+      g.moveTo(px, r.bas);
+      g.lineTo(px, r.haut);
+      g.moveTo(r.gauche, py);
+      g.lineTo(r.droite, py);
+      g.stroke();
+      g.setLineDash([]);
+      etiquette(formatNombre(p.x), px, r.bas - 10, couleur, 'center');
+      etiquette(formatNombre(p.y), r.gauche + 2, py - 11, couleur);
+      if (p.i !== undefined) {
+        g.strokeStyle = couleur;
+        g.beginPath();
+        g.arc(px, py, 6, 0, 2 * Math.PI);
+        g.stroke();
+      }
+    };
+    ret.forEach((p) => reticule(p, '#008000', false));
+    if (ret.length === 2) {
+      const [a, b] = ret;
+      g.strokeStyle = '#008000';
+      g.beginPath();
+      g.moveTo(r.versEcranX(a.x), r.versEcranY(a.y));
+      g.lineTo(r.versEcranX(b.x), r.versEcranY(b.y));
+      g.stroke();
+    }
+    if (f) {
+      if (o === 'tangente' && f.pente !== undefined && Number.isFinite(f.pente)) tangente({ x: f.x, y: f.y, pente: f.pente }, true);
+      else reticule(f, '#0000c0', true);
+    }
+    // loupe ou segment en cours
+    if (t) {
+      g.strokeStyle = '#000';
+      g.lineWidth = 1;
+      g.setLineDash(o === 'loupe' ? [4, 3] : []);
+      g.beginPath();
+      if (o === 'loupe') g.rect(t.x0, t.y0, t.x1 - t.x0, t.y1 - t.y0);
+      else {
+        g.moveTo(t.x0, t.y0);
+        g.lineTo(t.x1, t.y1);
+      }
+      g.stroke();
+      g.setLineDash([]);
+    }
+    g.restore();
+  }
+
+  /** Point visé selon l'outil : libre, donnée la plus proche, modèle */
+  function cible(px: number, py: number): Pointe | null {
+    const r = repere;
+    if (!r) return null;
+    if (outil === 'donnees' || outil === 'tangente') {
+      const p = pointProche(donnees.courbes, r, px, py);
+      if (!p) return null;
+      const c = donnees.courbes[p.k];
+      return { x: c.x[p.i], y: c.y[p.i], i: p.i, nomY: c.nomY, pente: outil === 'tangente' ? penteLocale(c.x, c.y, p.i) : undefined };
+    }
+    if (outil === 'modele') {
+      const m = donnees.modeles[0];
+      if (!m) return null;
+      const x = r.versMondeX(px);
+      const y = interpole(m.x, m.y, x);
+      return Number.isFinite(y) ? { x, y, nomY: m.nomY } : null;
+    }
+    return { x: r.versMondeX(px), y: r.versMondeY(py) };
+  }
+
+  /** Texte d'information de l'outil courant (CurseurGrid de Regressi) */
+  const infos = $derived.by((): string[] => {
+    const ws = ctx.ws;
+    const nx = ctx.axeX;
+    const f = fugitif;
+    const lignes: string[] = [];
+    const unite = (nom: string | undefined) => (nom ? ws?.byName(nom)?.unite ?? '' : '');
+    const v = (x: number, nom: string | undefined) => `${formatNombre(x)}${unite(nom) ? ' ' + unite(nom) : ''}`;
+    if (f) {
+      const ny = f.nomY ?? ctx.axesY[0];
+      if (f.i !== undefined) lignes.push(`n° ${f.i + 1}`);
+      lignes.push(`${nx} = ${v(f.x, nx)}`, `${ny} = ${v(f.y, ny)}`);
+      if (f.pente !== undefined) lignes.push(`pente = ${formatNombre(f.pente)} ${unitePente(unite(ny), unite(nx))}`);
+    }
+    if (reticules.length === 2) {
+      const [a, b] = reticules;
+      const ny = a.nomY ?? ctx.axesY[0];
+      lignes.push(`Δ${nx} = ${v(b.x - a.x, nx)}`, `Δ${ny} = ${v(b.y - a.y, ny)}`);
+    } else if (reticules.length === 1 && f) {
+      const a = reticules[0];
+      const ny = a.nomY ?? ctx.axesY[0];
+      lignes.push(`Δ${nx} = ${v(f.x - a.x, nx)}`, `Δ${ny} = ${v(f.y - a.y, ny)}`);
+    }
+    if (!f && tangentes.length) {
+      const t = tangentes[tangentes.length - 1];
+      const ny = ctx.axesY[0];
+      lignes.push(`Tangente en ${nx} = ${v(t.x, nx)}`, `pente = ${formatNombre(t.pente)} ${unitePente(unite(ny), unite(nx))}`);
+    }
+    return lignes;
   });
+
+  function choisirOutil(o: Outil) {
+    outil = o;
+    fugitif = null;
+    menuOutils = false;
+  }
+
+  function appliquerManuel() {
+    const m = manuel;
+    if (!m) return;
+    const v = { xmin: lireNombre(m.xmin), xmax: lireNombre(m.xmax), ymin: lireNombre(m.ymin), ymax: lireNombre(m.ymax) };
+    if (!Object.values(v).every(Number.isFinite) || v.xmin >= v.xmax || v.ymin >= v.ymax) {
+      app.info('Bornes incorrectes : il faut mini < maxi', 'erreur');
+      return;
+    }
+    pileVues.push(vue);
+    vue = v;
+    manuel = null;
+  }
+
+  function ouvrirManuel() {
+    const b = bornesCourantes;
+    const f = (x: number) => String(Number(x.toPrecision(4))).replace('.', ',');
+    manuel = { xmin: f(b.xmin), xmax: f(b.xmax), ymin: f(b.ymin), ymax: f(b.ymax) };
+  }
+
+  function touche(e: KeyboardEvent) {
+    if (e.key === 'Escape') {
+      // Fin réticule (ESC)
+      if (outil !== 'standard' || reticules.length) {
+        reticules = [];
+        choisirOutil('standard');
+      }
+      trace = null;
+      menuOutils = false;
+    }
+  }
 
   function positionSouris(e: MouseEvent) {
     const r = canvas!.getBoundingClientRect();
     return { px: e.clientX - r.left, py: e.clientY - r.top };
   }
+
+  const CURSEURS: Record<Outil, string> = {
+    standard: 'crosshair', texte: 'text', ligne: 'crosshair', gomme: 'pointer', reticule: 'none',
+    donnees: 'none', modele: 'none', tangente: 'none', loupe: 'zoom-in',
+  };
 
   function bouge(e: MouseEvent) {
     if (!repere || !canvas) return;
@@ -168,12 +410,40 @@
       glisse = { ...glisse, px };
       return;
     }
-    canvas.style.cursor = bornePres(px) ? 'ew-resize' : 'crosshair';
+    if (trace) {
+      trace = { ...trace, x1: px, y1: py };
+      return;
+    }
+    canvas.style.cursor = outil === 'standard' && bornePres(px) ? 'ew-resize' : CURSEURS[outil];
     if (px < repere.gauche || px > repere.droite || py < repere.haut || py > repere.bas) {
       curseur = null;
+      fugitif = null;
       return;
     }
     curseur = { x: repere.versMondeX(px), y: repere.versMondeY(py) };
+    fugitif = outil === 'reticule' || outil === 'donnees' || outil === 'modele' || outil === 'tangente' ? cible(px, py) : null;
+  }
+
+  /** Gomme : efface le dessin, la tangente ou le réticule le plus proche */
+  function gommer(px: number, py: number) {
+    const r = repere!;
+    const d2 = (x: number, y: number) => (r.versEcranX(x) - px) ** 2 + (r.versEcranY(y) - py) ** 2;
+    const distSeg = (x1: number, y1: number, x2: number, y2: number) => {
+      const ax = r.versEcranX(x1), ay = r.versEcranY(y1), bx = r.versEcranX(x2), by = r.versEcranY(y2);
+      const l = (bx - ax) ** 2 + (by - ay) ** 2;
+      const t = l ? Math.max(0, Math.min(1, ((px - ax) * (bx - ax) + (py - ay) * (by - ay)) / l)) : 0;
+      return (ax + t * (bx - ax) - px) ** 2 + (ay + t * (by - ay) - py) ** 2;
+    };
+    const candidats: { d: number; ote: () => void }[] = [
+      ...dessins.map((d, k) => ({
+        d: d.k === 'ligne' ? distSeg(d.x1, d.y1, d.x2, d.y2) : d2(d.x, d.y),
+        ote: () => (dessins = dessins.filter((_, j) => j !== k)),
+      })),
+      ...tangentes.map((t, k) => ({ d: d2(t.x, t.y), ote: () => (tangentes = tangentes.filter((_, j) => j !== k)) })),
+      ...reticules.map((t, k) => ({ d: d2(t.x, t.y), ote: () => (reticules = reticules.filter((_, j) => j !== k)) })),
+    ];
+    candidats.sort((a, b) => a.d - b.d);
+    if (candidats[0] && candidats[0].d < 15 * 15) candidats[0].ote();
   }
 
   function bornePres(px: number) {
@@ -189,15 +459,63 @@
   }
 
   function appuie(e: MouseEvent) {
-    if (!repere) return;
-    const b = bornePres(positionSouris(e).px);
-    if (b) {
-      glisse = b;
-      e.preventDefault();
+    if (!repere || e.button !== 0) return;
+    const { px, py } = positionSouris(e);
+    const r = repere;
+    switch (outil) {
+      case 'standard': {
+        const b = bornePres(px);
+        if (b) {
+          glisse = b;
+          e.preventDefault();
+        }
+        return;
+      }
+      case 'loupe':
+      case 'ligne':
+        trace = { x0: px, y0: py, x1: px, y1: py };
+        e.preventDefault();
+        return;
+      case 'reticule':
+      case 'donnees':
+      case 'modele': {
+        const t = cible(px, py);
+        if (t) reticules = reticules.length >= 2 ? [t] : [...reticules, t];
+        return;
+      }
+      case 'tangente': {
+        const t = cible(px, py);
+        if (t && t.pente !== undefined && Number.isFinite(t.pente)) tangentes = [...tangentes, { x: t.x, y: t.y, pente: t.pente }];
+        return;
+      }
+      case 'texte': {
+        const s = prompt('Texte à placer sur le graphe :');
+        if (s && s.trim()) dessins = [...dessins, { k: 'texte', x: r.versMondeX(px), y: r.versMondeY(py), texte: s.trim() }];
+        return;
+      }
+      case 'gomme':
+        gommer(px, py);
+        return;
     }
   }
 
   function relache() {
+    const t = trace;
+    if (t && repere) {
+      trace = null;
+      const r = repere;
+      if (outil === 'loupe') {
+        if (Math.abs(t.x1 - t.x0) > 5 && Math.abs(t.y1 - t.y0) > 5) {
+          pileVues.push(vue);
+          const xa = r.versMondeX(t.x0), xb = r.versMondeX(t.x1), ya = r.versMondeY(t.y0), yb = r.versMondeY(t.y1);
+          vue = { xmin: Math.min(xa, xb), xmax: Math.max(xa, xb), ymin: Math.min(ya, yb), ymax: Math.max(ya, yb) };
+        }
+        outil = outilAvantLoupe;
+      } else if (Math.hypot(t.x1 - t.x0, t.y1 - t.y0) > 3) {
+        dessins = [...dessins, { k: 'ligne', x1: r.versMondeX(t.x0), y1: r.versMondeY(t.y0), x2: r.versMondeX(t.x1), y2: r.versMondeY(t.y1) }];
+      }
+      return;
+    }
     const g = glisse;
     glisse = null;
     const mod = ctx.modele;
@@ -236,7 +554,7 @@
   }
 </script>
 
-<svelte:window onmouseup={relache} />
+<svelte:window onmouseup={relache} onkeydown={touche} />
 
 <div class="fenetre">
   <div class="graphe-corps">
@@ -255,7 +573,20 @@
     </div>
     <div class="graphe-droite">
       <div class="boutons compacts">
-        <button class="bouton" onclick={() => pasDisponible('Outils')}>{@html ICONES.outils}Outils</button>
+        <span class="menu-outils">
+          <button class="bouton" class:actif={outil !== 'standard' || menuOutils} onclick={() => (menuOutils = !menuOutils)}>{@html ICONES.outils}Outils</button>
+          {#if menuOutils}
+            <div class="liste-outils" role="menu">
+              {#each MENU_OUTILS as [o, nom]}
+                <button role="menuitemradio" aria-checked={outil === o} class:coche={outil === o} onclick={() => choisirOutil(o)}>{nom}</button>
+              {/each}
+              <hr />
+              <button onclick={() => { tangentes = []; menuOutils = false; }} disabled={!tangentes.length}>RàZ tangentes</button>
+              <button onclick={() => { dessins = []; menuOutils = false; }} disabled={!dessins.length}>Effacer les dessins</button>
+              <button onclick={() => { reticules = []; choisirOutil('standard'); }}>Fin réticule (ESC)</button>
+            </div>
+          {/if}
+        </span>
         <button class="bouton" class:actif={ctx.voletModele} onclick={() => (ctx.voletModele = !ctx.voletModele)}>{@html ICONES.modele}Modél.</button>
         <button class="bouton" onclick={() => (choixX = !choixX)}>{@html ICONES.coord}Coord.</button>
         <button class="bouton" class:actif={ctx.afficheIncert} title="Afficher les incertitudes" onclick={() => {
@@ -265,10 +596,10 @@
           else ctx.afficheIncert = !ctx.afficheIncert;
         }}>{@html ICONES.incert}Incert.</button>
         <span class="sep"></span>
-        <button class="bouton" onclick={() => ctx.rafraichir()}>{@html ICONES.auto}Auto</button>
-        <button class="bouton" onclick={() => pasDisponible('Loupe')}>{@html ICONES.loupe}Loupe</button>
-        <button class="bouton" onclick={() => pasDisponible('Zoom arrière')}>{@html ICONES.zoomar}Zoom ar.</button>
-        <button class="bouton" onclick={() => pasDisponible('Échelle manuelle')}>{@html ICONES.manuel}Manuel</button>
+        <button class="bouton" title="Échelle automatique" onclick={() => { vue = null; pileVues = []; ctx.rafraichir(); }}>{@html ICONES.auto}Auto</button>
+        <button class="bouton" class:actif={outil === 'loupe'} title="Loupe : tracer le rectangle à agrandir" onclick={() => { if (outil !== 'loupe') outilAvantLoupe = outil; outil = 'loupe'; fugitif = null; }}>{@html ICONES.loupe}Loupe</button>
+        <button class="bouton" title="Revenir à l'échelle précédente" disabled={!vue} onclick={() => (vue = pileVues.length ? pileVues.pop()! : null)}>{@html ICONES.zoomar}Zoom ar.</button>
+        <button class="bouton" class:actif={!!manuel} title="Échelle manuelle" onclick={() => (manuel ? (manuel = null) : ouvrirManuel())}>{@html ICONES.manuel}Manuel</button>
         <span class="sep"></span>
         <button class="bouton" onclick={() => pasDisponible('Graphes')}>{@html ICONES.graphes}Graphes</button>
         <button class="bouton" disabled>{@html ICONES.animation}Animation</button>
@@ -288,12 +619,45 @@
           {/each}
         </div>
       {/if}
+      {#if manuel}
+        <div class="choix-axes echelle-manuelle">
+          <span>{ctx.axeX} de</span><input bind:value={manuel.xmin} /><span>à</span><input bind:value={manuel.xmax} />
+          <span>{ctx.axesY[0] ?? 'y'} de</span><input bind:value={manuel.ymin} /><span>à</span><input bind:value={manuel.ymax} />
+          <button onclick={appliquerManuel}>OK</button>
+          <button onclick={() => (manuel = null)}>Annuler</button>
+        </div>
+      {/if}
       <div class="graphe-canvas" bind:this={zone}>
-        <canvas bind:this={canvas} onmousemove={bouge} onmousedown={appuie} onmouseleave={() => (curseur = null)}></canvas>
-        {#if curseur}
+        <canvas bind:this={canvas} onmousemove={bouge} onmousedown={appuie} onmouseleave={() => { curseur = null; fugitif = null; }}></canvas>
+        {#if infos.length}
+          <div class="infos-outil">{#each infos as l}<div>{l}</div>{/each}</div>
+        {:else if curseur && outil === 'standard'}
           <div class="coord-info">{donnees.nomX.split('/')[0]} = {formatNombre(curseur.x)} ; {ctx.axesY[0] ?? ''} = {formatNombre(curseur.y)}</div>
+        {/if}
+        {#if outil !== 'standard'}
+          <div class="aide-outil">
+            {#if outil === 'loupe'}Tracer le rectangle à agrandir
+            {:else if outil === 'tangente'}Cliquer pour tracer la tangente au point le plus proche
+            {:else if outil === 'texte'}Cliquer pour placer un texte
+            {:else if outil === 'ligne'}Faire glisser pour tracer un segment
+            {:else if outil === 'gomme'}Cliquer sur un tracé pour l'effacer
+            {:else}Cliquer pour fixer un réticule (deux réticules : écarts){/if}
+            — Échap pour terminer
+          </div>
         {/if}
       </div>
     </div>
   </div>
 </div>
+
+<style>
+  .menu-outils { position: relative; display: flex; }
+  .liste-outils { position: absolute; top: 100%; left: 0; z-index: 50; background: #fff; border: 1px solid #999; box-shadow: 2px 2px 6px rgba(0,0,0,.25); display: flex; flex-direction: column; min-width: 190px; padding: 2px 0; }
+  .liste-outils button { text-align: left; border: none; background: none; padding: 4px 10px 4px 24px; font-size: 14px; position: relative; }
+  .liste-outils button:hover:not(:disabled) { background: #e5f1fb; }
+  .liste-outils button.coche::before { content: '•'; position: absolute; left: 10px; }
+  .liste-outils hr { margin: 2px 0; border: none; border-top: 1px solid #ddd; }
+  .echelle-manuelle input { width: 80px; }
+  .infos-outil { position: absolute; top: 6px; right: 8px; background: rgba(255,255,240,.95); border: 1px solid #aaa; padding: 3px 8px; font-size: 14px; pointer-events: none; }
+  .aide-outil { position: absolute; bottom: 4px; left: 8px; font-size: 12px; color: #555; background: rgba(255,255,255,.8); padding: 1px 4px; pointer-events: none; }
+</style>

@@ -47,6 +47,7 @@ class AppState {
     this.doc = doc;
     this.ws = new Workspace(doc);
     this.nomFichier = nom;
+    this.message = null;
     this.page = 0;
     this.modifie = false;
     this.memoTexte = doc.memoGrandeurs.join('\n');
