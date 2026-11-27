@@ -7,6 +7,9 @@
   import { lireConfigGraphe } from '../graph/config';
   import { formatNombre } from '../format';
   import ModelePanel from './ModelePanel.svelte';
+  import { ctxVariables, type ContexteGraphe } from '../contexte.svelte';
+
+  let { ctx = ctxVariables }: { ctx?: ContexteGraphe } = $props();
 
   let canvas: HTMLCanvasElement | undefined = $state();
   let zone: HTMLDivElement | undefined = $state();
@@ -16,22 +19,13 @@
   let choixX = $state(false);
   /** borne en cours de déplacement : modèle, côté, abscisse écran */
   let glisse = $state<{ m: number; cote: 'debut' | 'fin'; px: number } | null>(null);
-  let fichierVu: unknown = null;
 
   const COULEURS_MODELE = ['#0000ff', '#ff0000', '#008000', '#800080', '#808000', '#008080'];
 
   $effect(() => {
     app.version;
-    const ws = app.ws;
-    if (!ws || !app.doc) return;
-    if (fichierVu !== app.doc) {
-      fichierVu = app.doc;
-      const cfg = lireConfigGraphe(app.doc.fenetres).filter((c) => ws.byName(c.x) && ws.byName(c.y));
-      const vars = ws.variables;
-      app.axeX = cfg[0]?.x ?? vars[0]?.nom ?? '';
-      app.axesY = cfg.length ? [...new Set(cfg.map((c) => c.y))] : vars[1] ? [vars[1].nom] : [];
-      app.voletModele = app.doc.modelisation.some((l) => l.trim() !== '');
-    }
+    app.doc;
+    ctx.initialiserAxes();
   });
 
   interface Borne {
@@ -41,18 +35,19 @@
   }
 
   const donnees = $derived.by((): { courbes: Courbe[]; modeles: Courbe[]; bornes: Borne[]; nomX: string; nomY: string } => {
-    app.version;
-    const ws = app.ws;
+    ctx.version;
+    const ws = ctx.ws;
     const vide = { courbes: [], modeles: [], bornes: [], nomX: '', nomY: '' };
-    if (!ws || !app.doc) return vide;
-    const nomX = app.axeX;
-    const nomsY = app.axesY;
+    if (!ws) return vide;
+    const page = ctx.page;
+    const nomX = ctx.axeX;
+    const nomsY = ctx.axesY;
     const gx = ws.byName(nomX);
-    const cfg = lireConfigGraphe(app.doc.fenetres);
+    const cfg = ctx.parametres ? (app.doc ? lireConfigGraphe(app.doc.fenetres, 'GRAPHE CONST') : []) : lireConfigGraphe(ws.doc.fenetres);
     const out: Courbe[] = [];
     const modeles: Courbe[] = [];
     const bornes: Borne[] = [];
-    const d = ws.pages[app.page];
+    const d = ws.pages[page];
     const x = gx && d ? d.vars.get(gx.id) : undefined;
     if (x) {
       nomsY.forEach((ny, k) => {
@@ -63,23 +58,23 @@
         const couleursInit = ['#000', '#00f', '#f00', '#800080', '#008000', '#000080'];
         out.push({
           x, y, nomY: ny,
-          ux: app.afficheIncert ? ws.colonneIncertitude(app.page, gx!) : undefined,
-          uy: app.afficheIncert && gy ? ws.colonneIncertitude(app.page, gy) : undefined,
+          ux: ctx.afficheIncert ? ws.colonneIncertitude(page, gx!) : undefined,
+          uy: ctx.afficheIncert && gy ? ws.colonneIncertitude(page, gy) : undefined,
           couleur: c ? couleurDelphi(c.couleur) : couleursInit[k % couleursInit.length],
           points: c ? (c.trace & 1) !== 0 || c.trace === 0 : true,
           ligne: c ? c.ligne || (c.trace & 2) !== 0 : false,
         });
       });
       // Courbes des modèles
-      const mod = app.modele;
-      if (mod?.definie && app.voletModele) {
+      const mod = ctx.modele;
+      if (mod?.definie && ctx.voletModele) {
         const tous = [...mod.modeles.map((m) => ({ m, sup: false })), ...mod.superposes.map((m) => ({ m, sup: true }))];
         tous.forEach(({ m, sup }, k) => {
           if (!nomsY.includes(m.y.nom)) return;
           const mi = sup ? -1 : mod.modeles.indexOf(m);
           let d0 = 0, f0 = d!.nmes - 1;
           if (mi >= 0) {
-            [d0, f0] = mod.bornes(app.page, mi);
+            [d0, f0] = mod.bornes(page, mi);
             bornes.push({ m: mi, debut: d0, fin: f0 });
           }
           const couleur = COULEURS_MODELE[k % COULEURS_MODELE.length];
@@ -92,12 +87,12 @@
             const xs = new Float64Array(N + 1), ys = new Float64Array(N + 1);
             for (let j = 0; j <= N; j++) {
               xs[j] = xmin + ((xmax - xmin) * j) / N;
-              ys[j] = mod.evaluer(m, app.page, d0, undefined, xs[j]);
+              ys[j] = mod.evaluer(m, page, d0, undefined, xs[j]);
             }
             modeles.push({ x: xs, y: ys, couleur, points: false, ligne: true, nomY: m.y.nom });
           } else {
             const ys = new Float64Array(d!.nmes).fill(NaN);
-            for (let i = d0; i <= f0; i++) ys[i] = mod.evaluer(m, app.page, i);
+            for (let i = d0; i <= f0; i++) ys[i] = mod.evaluer(m, page, i);
             modeles.push({ x, y: ys, couleur, points: false, ligne: true, nomY: m.y.nom });
           }
         });
@@ -205,7 +200,7 @@
   function relache() {
     const g = glisse;
     glisse = null;
-    const mod = app.modele;
+    const mod = ctx.modele;
     const X = donnees.courbes[0]?.x;
     if (!g || !mod || !X || !repere) return;
     const xv = repere.versMondeX(g.px);
@@ -218,15 +213,15 @@
       }
     }
     if (best < 0) return;
-    const [d0, f0] = mod.bornes(app.page, g.m);
-    if (g.cote === 'debut') mod.setBornes(app.page, g.m, best, f0);
-    else mod.setBornes(app.page, g.m, d0, best);
-    app.lancerModele(app.calculModele?.ajuste ?? true);
+    const [d0, f0] = mod.bornes(ctx.page, g.m);
+    if (g.cote === 'debut') mod.setBornes(ctx.page, g.m, best, f0);
+    else mod.setBornes(ctx.page, g.m, d0, best);
+    ctx.lancerModele(ctx.calculModele?.ajuste ?? true);
   }
 
   function basculerY(nom: string) {
-    if (nom === app.axeX) return;
-    app.axesY = app.axesY.includes(nom) ? app.axesY.filter((n) => n !== nom) : [...app.axesY, nom];
+    if (nom === ctx.axeX) return;
+    ctx.axesY = ctx.axesY.includes(nom) ? ctx.axesY.filter((n) => n !== nom) : [...ctx.axesY, nom];
   }
 
   function copierGraphe() {
@@ -245,32 +240,32 @@
 
 <div class="fenetre">
   <div class="graphe-corps">
-    {#if app.voletModele}
-      <ModelePanel />
+    {#if ctx.voletModele}
+      <ModelePanel {ctx} />
     {/if}
     <div
       class="bandeau-modele"
       role="button"
       tabindex="-1"
-      title={app.voletModele ? 'Fermer la modélisation' : 'Ouvrir la modélisation'}
-      onclick={() => (app.voletModele = !app.voletModele)}
+      title={ctx.voletModele ? 'Fermer la modélisation' : 'Ouvrir la modélisation'}
+      onclick={() => (ctx.voletModele = !ctx.voletModele)}
       onkeydown={() => {}}
     >
-      <span>Modélisation {app.voletModele ? '◂' : '▸'}</span>
+      <span>Modélisation {ctx.voletModele ? '◂' : '▸'}</span>
     </div>
     <div class="graphe-droite">
       <div class="boutons compacts">
         <button class="bouton" onclick={() => pasDisponible('Outils')}>{@html ICONES.outils}Outils</button>
-        <button class="bouton" class:actif={app.voletModele} onclick={() => (app.voletModele = !app.voletModele)}>{@html ICONES.modele}Modél.</button>
+        <button class="bouton" class:actif={ctx.voletModele} onclick={() => (ctx.voletModele = !ctx.voletModele)}>{@html ICONES.modele}Modél.</button>
         <button class="bouton" onclick={() => (choixX = !choixX)}>{@html ICONES.coord}Coord.</button>
-        <button class="bouton" class:actif={app.afficheIncert} title="Afficher les incertitudes" onclick={() => {
-          const ws = app.ws;
-          const ok = ws && [app.axeX, ...app.axesY].some((n) => { const g = ws.byName(n); return g && ws.colonneIncertitude(app.page, g); });
-          if (!ok && !app.afficheIncert) app.info('Incertitudes non définies', 'erreur');
-          else app.afficheIncert = !app.afficheIncert;
+        <button class="bouton" class:actif={ctx.afficheIncert} title="Afficher les incertitudes" onclick={() => {
+          const ws = ctx.ws;
+          const ok = ws && [ctx.axeX, ...ctx.axesY].some((n) => { const g = ws.byName(n); return g && ws.colonneIncertitude(ctx.page, g); });
+          if (!ok && !ctx.afficheIncert) app.info('Incertitudes non définies', 'erreur');
+          else ctx.afficheIncert = !ctx.afficheIncert;
         }}>{@html ICONES.incert}Incert.</button>
         <span class="sep"></span>
-        <button class="bouton" onclick={() => app.version++}>{@html ICONES.auto}Auto</button>
+        <button class="bouton" onclick={() => ctx.rafraichir()}>{@html ICONES.auto}Auto</button>
         <button class="bouton" onclick={() => pasDisponible('Loupe')}>{@html ICONES.loupe}Loupe</button>
         <button class="bouton" onclick={() => pasDisponible('Zoom arrière')}>{@html ICONES.zoomar}Zoom ar.</button>
         <button class="bouton" onclick={() => pasDisponible('Échelle manuelle')}>{@html ICONES.manuel}Manuel</button>
@@ -280,23 +275,23 @@
         <button class="bouton" onclick={copierGraphe}>{@html ICONES.copiergr}Copier gr.</button>
       </div>
       <div class="choix-axes">
-        {#each app.ws?.variables ?? [] as g}
-          <button class:y={app.axesY.includes(g.nom)} onclick={() => basculerY(g.nom)} title={g.nom === app.axeX ? 'Abscisse' : 'Ordonnée'}>{g.nom}</button>
+        {#each ctx.ws?.variables ?? [] as g}
+          <button class:y={ctx.axesY.includes(g.nom)} onclick={() => basculerY(g.nom)} title={g.nom === ctx.axeX ? 'Abscisse' : 'Ordonnée'}>{g.nom}</button>
         {/each}
         <span class="aide">Cliquer pour définir l'ordonnée ; « Coord. » pour choisir l'abscisse</span>
       </div>
       {#if choixX}
         <div class="choix-axes">
           <span>Abscisse :</span>
-          {#each app.ws?.variables ?? [] as g}
-            <button class:y={g.nom === app.axeX} onclick={() => { app.axeX = g.nom; app.axesY = app.axesY.filter((n) => n !== g.nom); choixX = false; }}>{g.nom}</button>
+          {#each ctx.ws?.variables ?? [] as g}
+            <button class:y={g.nom === ctx.axeX} onclick={() => { ctx.axeX = g.nom; ctx.axesY = ctx.axesY.filter((n) => n !== g.nom); choixX = false; }}>{g.nom}</button>
           {/each}
         </div>
       {/if}
       <div class="graphe-canvas" bind:this={zone}>
         <canvas bind:this={canvas} onmousemove={bouge} onmousedown={appuie} onmouseleave={() => (curseur = null)}></canvas>
         {#if curseur}
-          <div class="coord-info">{donnees.nomX.split('/')[0]} = {formatNombre(curseur.x)} ; {app.axesY[0] ?? ''} = {formatNombre(curseur.y)}</div>
+          <div class="coord-info">{donnees.nomX.split('/')[0]} = {formatNombre(curseur.x)} ; {ctx.axesY[0] ?? ''} = {formatNombre(curseur.y)}</div>
         {/if}
       </div>
     </div>

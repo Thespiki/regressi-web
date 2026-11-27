@@ -4,6 +4,9 @@
   import { lireNombre } from '../format';
   import { general } from '../../core/modele/affichage';
   import ChoixModele from './ChoixModele.svelte';
+  import type { ContexteGraphe } from '../contexte.svelte';
+
+  let { ctx }: { ctx: ContexteGraphe } = $props();
 
   const COEFF_PARAM = 1.023;
   const COEFF_PARAM_RAPIDE = 2;
@@ -13,57 +16,57 @@
   let saisies = $state<Record<string, string>>({});
 
   const modele = $derived.by(() => {
-    app.version;
-    return app.modele;
+    ctx.version;
+    return ctx.modele;
   });
   const params = $derived.by(() => {
-    app.version;
-    return app.modele?.definie ? app.modele.parametres : [];
+    ctx.version;
+    return ctx.modele?.definie ? ctx.modele.parametres : [];
   });
   const erreurs = $derived.by(() => {
-    app.version;
-    return app.modele?.erreurs ?? [];
+    ctx.version;
+    return ctx.modele?.erreurs ?? [];
   });
 
   // Changement de page : modèle recalculé avec les paramètres de la page.
   let pageVue = -1;
   $effect(() => {
-    const p = app.page;
+    const p = ctx.page;
     if (p === pageVue) return;
     pageVue = p;
-    if (app.modele?.definie) app.lancerModele(false);
+    if (ctx.modele?.definie) ctx.lancerModele(false);
   });
 
   function valeurAffichee(id: number): string {
-    app.version;
+    ctx.version;
     const g = params.find((x) => x.id === id);
-    if (!g || !app.modele) return '';
-    const v = app.modele.valeurParam(app.page, g);
+    if (!g || !ctx.modele) return '';
+    const v = ctx.modele.valeurParam(ctx.page, g);
     return Number.isFinite(v) ? general(v, 3) : '';
   }
 
   function modifier(id: number, coeff: number) {
-    const m = app.modele;
+    const m = ctx.modele;
     const g = params.find((x) => x.id === id);
     if (!m || !g) return;
-    const v = m.valeurParam(app.page, g);
-    m.setValeurParam(app.page, g, (Number.isFinite(v) ? v : 1) * coeff);
+    const v = m.valeurParam(ctx.page, g);
+    m.setValeurParam(ctx.page, g, (Number.isFinite(v) ? v : 1) * coeff);
     app.modifie = true;
-    if (app.traceAuto) app.lancerModele(false);
-    else app.version++;
+    if (ctx.traceAuto) ctx.lancerModele(false);
+    else ctx.rafraichir();
   }
 
   function valider(id: number) {
-    const m = app.modele;
+    const m = ctx.modele;
     const g = params.find((x) => x.id === id);
     const t = saisies[id];
     if (!m || !g || t === undefined) return;
     const v = lireNombre(t);
     delete saisies[id];
     if (!Number.isFinite(v)) return;
-    m.setValeurParam(app.page, g, v);
+    m.setValeurParam(ctx.page, g, v);
     app.modifie = true;
-    app.lancerModele(false);
+    ctx.lancerModele(false);
   }
 
   function couleurLigne(c: 'noir' | 'rouge' | 'bleu' | number): string {
@@ -77,7 +80,7 @@
     if (e.key === 'F2' || (e.key === 'Enter' && e.ctrlKey)) {
       e.preventDefault();
       e.stopPropagation();
-      app.compilerModele();
+      ctx.compilerModele();
     }
   }
 </script>
@@ -93,20 +96,21 @@
       Modèles
     </button>
     <button class="bouton-v" title="Bornes : utiliser tous les points" onclick={() => {
-      const m = app.modele;
+      const m = ctx.modele;
       if (!m?.definie) return;
-      m.modeles.forEach((_, k) => m.setBornes(app.page, k, 0, app.doc!.pages[app.page].nmes - 1));
-      app.lancerModele(false);
+      m.modeles.forEach((_, k) => m.setBornes(ctx.page, k, 0, m.doc.pages[ctx.page].nmes - 1));
+      ctx.lancerModele(false);
     }}>
       <svg viewBox="0 0 16 16" width="18" height="18"><path d="M3 2v12M13 2v12" stroke="#00a" stroke-width="1.5"/><path d="M3 8 L6 6 L6 10Z M13 8 L10 6 L10 10Z" fill="#000"/></svg>
       Bornes
     </button>
-    <button class="bouton-v" title={app.doc?.angleEnDegre ? "Angles en degrés (cliquer pour radians)" : "Angles en radians (cliquer pour degrés)"} onclick={() => {
-      if (!app.doc || !app.ws) return;
-      app.doc.angleEnDegre = !app.doc.angleEnDegre;
-      app.ws.rebuild();
-      app.modele?.compiler(app.texteModele.split(/\r?\n/));
-      app.lancerModele(false);
+    <button class="bouton-v" title={ctx.ws?.doc.angleEnDegre ? "Angles en degrés (cliquer pour radians)" : "Angles en radians (cliquer pour degrés)"} onclick={() => {
+      const ws = ctx.ws;
+      if (!ws) return;
+      ws.doc.angleEnDegre = !ws.doc.angleEnDegre;
+      ws.rebuild();
+      ctx.modele?.compiler(ctx.texteModele.split(/\r?\n/));
+      ctx.lancerModele(false);
     }}>
       <svg viewBox="0 0 16 16" width="18" height="18"><path d="M2 13 H14 M2 13 L11 4" stroke="#000" fill="none" stroke-width="1.3"/><path d="M8 13 A6 6 0 0 0 6.2 8.8" stroke="#c00" fill="none"/></svg>
       Angles
@@ -115,13 +119,13 @@
 
   {#if optionsOuvert && modele}
     <div class="options-modele">
-      <label><input type="radio" name="incert" checked={modele.options.incertitude === 'type'} onchange={() => { modele.options.incertitude = 'type'; app.lancerModele(true); }} /> Incertitude-type</label>
-      <label><input type="radio" name="incert" checked={modele.options.incertitude === '95'} onchange={() => { modele.options.incertitude = '95'; app.lancerModele(true); }} /> Intervalle de confiance à 95 %</label>
-      <label><input type="checkbox" checked={modele.options.ecartRelatif} onchange={(e) => { modele.options.ecartRelatif = e.currentTarget.checked; app.lancerModele(true); }} /> Écart relatif en %</label>
-      <label><input type="checkbox" checked={modele.options.coeffCorrel} onchange={(e) => { modele.options.coeffCorrel = e.currentTarget.checked; app.lancerModele(true); }} /> Coefficient de corrélation</label>
-      <label><input type="checkbox" checked={!!modele.options.chi2} onchange={(e) => { modele.options.chi2 = e.currentTarget.checked; app.lancerModele(true); }} /> Pondération par les incertitudes (χ²)</label>
+      <label><input type="radio" name="incert" checked={modele.options.incertitude === 'type'} onchange={() => { modele.options.incertitude = 'type'; ctx.lancerModele(true); }} /> Incertitude-type</label>
+      <label><input type="radio" name="incert" checked={modele.options.incertitude === '95'} onchange={() => { modele.options.incertitude = '95'; ctx.lancerModele(true); }} /> Intervalle de confiance à 95 %</label>
+      <label><input type="checkbox" checked={modele.options.ecartRelatif} onchange={(e) => { modele.options.ecartRelatif = e.currentTarget.checked; ctx.lancerModele(true); }} /> Écart relatif en %</label>
+      <label><input type="checkbox" checked={modele.options.coeffCorrel} onchange={(e) => { modele.options.coeffCorrel = e.currentTarget.checked; ctx.lancerModele(true); }} /> Coefficient de corrélation</label>
+      <label><input type="checkbox" checked={!!modele.options.chi2} onchange={(e) => { modele.options.chi2 = e.currentTarget.checked; ctx.lancerModele(true); }} /> Pondération par les incertitudes (χ²)</label>
       <label><input type="checkbox" checked={!!modele.options.levenbergMarquardt} onchange={(e) => { modele.options.levenbergMarquardt = e.currentTarget.checked; }} /> Méthode de Levenberg-Marquardt</label>
-      <label title="Équation différentielle : la valeur initiale y0 devient un paramètre au lieu de la première mesure"><input type="checkbox" checked={modele.options.ajusteOrigine} onchange={(e) => { modele.options.ajusteOrigine = e.currentTarget.checked; app.compilerModele(); }} /> Ajuster la valeur initiale (équa. diff.)</label>
+      <label title="Équation différentielle : la valeur initiale y0 devient un paramètre au lieu de la première mesure"><input type="checkbox" checked={modele.options.ajusteOrigine} onchange={(e) => { modele.options.ajusteOrigine = e.currentTarget.checked; ctx.compilerModele(); }} /> Ajuster la valeur initiale (équa. diff.)</label>
     </div>
   {/if}
 
@@ -129,7 +133,7 @@
     <legend>Expression du modèle</legend>
     <textarea
       spellcheck="false"
-      bind:value={app.texteModele}
+      bind:value={ctx.texteModele}
       onkeydown={toucheMemo}
       placeholder="exemple : u(t)=E*(1-exp(-t/τ))"
     ></textarea>
@@ -139,12 +143,12 @@
   {/each}
 
   <div class="ajuster">
-    <button class="valider" title="Mettre à jour le modèle (F2)" onclick={() => app.compilerModele()}>✓</button>
-    <button class="btn-ajuster" title="Ajuster les paramètres" onclick={() => app.lancerModele(true)}>
+    <button class="valider" title="Mettre à jour le modèle (F2)" onclick={() => ctx.compilerModele()}>✓</button>
+    <button class="btn-ajuster" title="Ajuster les paramètres" onclick={() => ctx.lancerModele(true)}>
       <svg viewBox="0 0 16 16" width="16" height="16"><path d="M1 14 L5 9 L8 11 L15 2" stroke="#00a" fill="none" stroke-width="1.4"/><path d="M3 4 l2 2 M5 4 l-2 2 M10 10 l2 2 M12 10 l-2 2" stroke="#c00"/></svg>
       Ajuster
     </button>
-    <label class="trace-auto"><input type="checkbox" bind:checked={app.traceAuto} /> Tracé auto.</label>
+    <label class="trace-auto"><input type="checkbox" bind:checked={ctx.traceAuto} /> Tracé auto.</label>
   </div>
 
   <div class="params">
@@ -169,7 +173,7 @@
   <fieldset class="resultats">
     <legend>Résultats de la modélisation</legend>
     <div class="texte-resultats">
-      {#each app.calculModele?.lignes ?? [] as l}
+      {#each ctx.calculModele?.lignes ?? [] as l}
         <div style:color={couleurLigne(l.couleur)} title={l.info ?? ''}>{l.texte}</div>
       {/each}
     </div>
@@ -177,7 +181,7 @@
 </div>
 
 {#if choixOuvert}
-  <ChoixModele fermer={() => (choixOuvert = false)} />
+  <ChoixModele {ctx} fermer={() => (choixOuvert = false)} />
 {/if}
 
 <style>

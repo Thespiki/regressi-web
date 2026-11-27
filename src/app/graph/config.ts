@@ -10,8 +10,8 @@ export interface ConfigCourbe {
   motif: number;
 }
 
-export function lireConfigGraphe(fenetres: Rw3Section[]): ConfigCourbe[] {
-  const s = fenetres.find((f) => f.name.startsWith('GRAPHE VAR'));
+export function lireConfigGraphe(fenetres: Rw3Section[], section = 'GRAPHE VAR'): ConfigCourbe[] {
+  const s = fenetres.find((f) => f.name.startsWith(section));
   if (!s) return [];
   const sub = (n: string) => s.subs.find((x) => x.name === n)?.lines ?? [];
   const X = sub('X');

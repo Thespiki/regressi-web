@@ -3,15 +3,17 @@
   import { app } from '../state.svelte';
   import { MODELES_PREDEFINIS, expressionModele, initialiser, type GenreModele } from '../../core/modele/predefinis';
 
-  let { fermer }: { fermer: () => void } = $props();
+  import { ctxVariables, type ContexteGraphe } from '../contexte.svelte';
+  let { fermer, ctx = ctxVariables }: { fermer: () => void; ctx?: ContexteGraphe } = $props();
   let cosinus = $state(false);
   const groupes = ['Classiques', 'Oscillations', 'Spéciales'] as const;
 
   function choisir(genre: GenreModele) {
-    const ws = app.ws, doc = app.doc, m = app.modele;
+    const ws = ctx.ws, m = ctx.modele;
+    const doc = ws?.doc;
     if (!ws || !doc || !m) return;
-    const nX = app.axeX;
-    const nY = app.axesY[0];
+    const nX = ctx.axeX;
+    const nY = ctx.axesY[0];
     if (!nX || !nY) {
       app.info("Choisissez d'abord l'abscisse et l'ordonnée du graphe", 'erreur');
       return;
@@ -25,30 +27,30 @@
       doc.angleEnDegre = false;
       ws.rebuild();
     }
-    const d = ws.pages[app.page];
+    const d = ws.pages[ctx.page];
     const X = Array.from(d?.vars.get(ws.byName(nX)!.id) ?? []);
     const Y = Array.from(d?.vars.get(ws.byName(nY)!.id) ?? []);
     const init = initialiser(genre, X, Y, doc.angleEnDegre, expr, cosinus);
     const lignes = init?.lignes ?? expr.lignes;
     const noms = init?.noms ?? expr.noms;
-    app.texteModele = lignes.join('\n');
+    ctx.texteModele = lignes.join('\n');
     m.compiler(lignes);
     if (!m.definie) {
-      app.version++;
+      ctx.rafraichir();
       fermer();
       return;
     }
     // bornes : tous les points
-    m.modeles.forEach((_, k) => m.setBornes(app.page, k, 0, doc.pages[app.page].nmes - 1));
+    m.modeles.forEach((_, k) => m.setBornes(ctx.page, k, 0, doc.pages[ctx.page].nmes - 1));
     if (init) {
       noms.forEach((n, k) => {
         const g = m.parametres.find((p) => p.nom === n);
-        if (g && Number.isFinite(init.valeurs[k])) m.setValeurParam(app.page, g, init.valeurs[k]);
+        if (g && Number.isFinite(init.valeurs[k])) m.setValeurParam(ctx.page, g, init.valeurs[k]);
       });
-      app.lancerModele(true);
+      ctx.lancerModele(true);
     } else {
       app.info("L'allure des données ne correspond pas à ce modèle : ajustez les paramètres à la main", 'erreur');
-      app.lancerModele(false);
+      ctx.lancerModele(false);
     }
     app.modifie = true;
     fermer();
@@ -57,7 +59,7 @@
 
 <div class="voile" role="presentation">
   <div class="dialogue choix" role="dialog" aria-label="Définition d'une modélisation">
-    <div class="titre">Définition d'une modélisation : {app.axesY[0] ?? 'y'} en fonction de {app.axeX || 'x'}</div>
+    <div class="titre">Définition d'une modélisation : {ctx.axesY[0] ?? 'y'} en fonction de {ctx.axeX || 'x'}</div>
     <div class="corps">
       {#each groupes as gr}
         <div class="groupe">
