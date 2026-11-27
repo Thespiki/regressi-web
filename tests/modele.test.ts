@@ -7,6 +7,7 @@ import { paramEtPrecision, formatValeurEtUnite } from '../src/core/modele/affich
 import { lireUnite, ecrireUnite } from '../src/core/modele/unites';
 import { student95, pStudent } from '../src/core/modele/student';
 import { AVEC_EXEMPLES, listExamples } from './examples';
+import { newDoc, newGrandeur, newPage } from '../src/core/model';
 
 describe('ajustement numérique', () => {
   it('droite exacte', () => {
@@ -71,5 +72,50 @@ describe.skipIf(!AVEC_EXEMPLES)('modélisation des exemples', () => {
     expect(doc.pages[0].paramIncert[0] / refIncert[0]).toBeCloseTo(1, 2);
     expect(doc.pages[0].paramIncert[1] / refIncert[1]).toBeCloseTo(1, 2);
     console.log(c.lignes.map((l) => l.texte).join('\n'));
+  });
+});
+
+describe('modélisation par équation différentielle', () => {
+  function docTY(n: number, dt: number, f: (t: number) => number, uniteY = 'V') {
+    const doc = newDoc();
+    const t = newGrandeur('t');
+    t.unite = 's';
+    const y = newGrandeur('y');
+    y.unite = uniteY;
+    doc.variables.push(t, y);
+    const p = newPage(2, n);
+    for (let i = 0; i < n; i++) {
+      p.valeurs[0][i] = i * dt;
+      p.valeurs[1][i] = f(i * dt);
+    }
+    doc.pages.push(p);
+    return doc;
+  }
+  it("y'=-y/τ : τ ajusté, y(0) pris dans les mesures", () => {
+    const doc = docTY(60, 0.01, (t) => 3 * Math.exp(-t / 0.2));
+    const mod = new Modelisation(new Workspace(doc));
+    expect(mod.compiler(["y'=-y/τ"])).toBe(true);
+    expect(mod.parametres.map((p) => p.nom)).toEqual(['τ']);
+    expect(mod.parametres[0].unite).toBe('s');
+    mod.setValeurParam(0, mod.parametres[0], 0.1);
+    const c = mod.lancer(0, true);
+    expect(c.erreur).toBeUndefined();
+    expect(doc.pages[0].paramValeurs[0]).toBeCloseTo(0.2, 5);
+    expect(c.theorique[0][59]).toBeCloseTo(3 * Math.exp(-0.59 / 0.2), 4);
+  });
+  it('y"(t)=-ω²y : paramètre y\'0 créé, ω ajusté', () => {
+    const doc = docTY(200, 0.02, (t) => Math.cos(2 * t + 0.3));
+    const mod = new Modelisation(new Workspace(doc));
+    expect(mod.compiler(['y"(t)=-ω^2*y'])).toBe(true);
+    expect(mod.parametres.map((p) => p.nom)).toEqual(["y'0", 'ω']);
+    expect(mod.parametres.map((p) => p.unite)).toEqual(['V/s', '1/s']);
+    mod.setValeurParam(0, mod.parametres[0], 0);
+    mod.setValeurParam(0, mod.parametres[1], 1.8);
+    const c = mod.lancer(0, true);
+    expect(c.erreur).toBeUndefined();
+    const [yp0, w] = doc.pages[0].paramValeurs;
+    // arrêt de Regressi : |ΔJ| < 0,1 % ou précision relative < 0,001
+    expect(w).toBeCloseTo(2, 3);
+    expect(yp0).toBeCloseTo(-2 * Math.sin(0.3), 2);
   });
 });

@@ -121,6 +121,7 @@
       <label><input type="checkbox" checked={modele.options.coeffCorrel} onchange={(e) => { modele.options.coeffCorrel = e.currentTarget.checked; app.lancerModele(true); }} /> Coefficient de corrélation</label>
       <label><input type="checkbox" checked={!!modele.options.chi2} onchange={(e) => { modele.options.chi2 = e.currentTarget.checked; app.lancerModele(true); }} /> Pondération par les incertitudes (χ²)</label>
       <label><input type="checkbox" checked={!!modele.options.levenbergMarquardt} onchange={(e) => { modele.options.levenbergMarquardt = e.currentTarget.checked; }} /> Méthode de Levenberg-Marquardt</label>
+      <label title="Équation différentielle : la valeur initiale y0 devient un paramètre au lieu de la première mesure"><input type="checkbox" checked={modele.options.ajusteOrigine} onchange={(e) => { modele.options.ajusteOrigine = e.currentTarget.checked; app.compilerModele(); }} /> Ajuster la valeur initiale (équa. diff.)</label>
     </div>
   {/if}
 

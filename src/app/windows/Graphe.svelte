@@ -83,7 +83,8 @@
             bornes.push({ m: mi, debut: d0, fin: f0 });
           }
           const couleur = COULEURS_MODELE[k % COULEURS_MODELE.length];
-          if (m.x.nom === nomX) {
+          // équation différentielle : solution connue aux points de mesure seulement
+          if (m.x.nom === nomX && m.ordre === 0) {
             let xmin = Infinity, xmax = -Infinity;
             for (let i = d0; i <= f0; i++) if (Number.isFinite(x[i])) { xmin = Math.min(xmin, x[i]); xmax = Math.max(xmax, x[i]); }
             if (!Number.isFinite(xmin)) return;

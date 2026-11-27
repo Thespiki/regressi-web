@@ -161,7 +161,8 @@ export function compile(expression: string, ctx: CompileContext): Compiled {
         csuivant();
       }
       if (cc === '"') {
-        ident += cc;
+        // x" équivaut à x''
+        ident += "''";
         csuivant();
       }
       return;

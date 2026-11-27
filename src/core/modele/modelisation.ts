@@ -5,11 +5,11 @@
  * (modele.pas, graphvar.pas) et Tmodele.CompileM (compile.pas).
  */
 import { compile, CompileError, isCaracGrandeur, type Node, type SymbolRef } from '../calc/compiler';
-import { isLigneComment, type GrandeurRT, type Workspace } from '../calc/workspace';
+import { isLigneComment, normaliserNom, type GrandeurRT, type PageData, type Workspace } from '../calc/workspace';
 import { ajuster, type ModeleNumerique, type OptionsAjustement, type ResultatAjustement } from './ajustement';
 import { chainePrec, formatNomEtUnite, paramEtPrecision, PRECISION_MAX_PARAM, type ChiffresSignif } from './affichage';
 import { pStudent, pValueWald } from './student';
-import { deduireUnites, ecrireUnite, egales, lireUnite, type Unite } from './unites';
+import { deduireUnites, ecrireUnite, egales, lireUnite, produit, type Unite } from './unites';
 
 export interface ModeleCompile {
   ligne: number;
@@ -22,7 +22,18 @@ export interface ModeleCompile {
   params: number[];
   /** ajusté (=) ou superposé (:=) */
   ajuste: boolean;
+  /** équation différentielle y'=f (1) ou y''=f (2), 0 sinon */
+  ordre: 0 | 1 | 2;
+  /** identifiant interne de y' dans l'expression */
+  idYp?: number;
+  /** y(début) : paramètre ou constante, sinon valeur expérimentale de y au début */
+  y0?: GrandeurRT;
+  /** y'(début) (ordre 2) */
+  yp0?: GrandeurRT;
 }
+
+/** Identifiants internes des dérivées y' des équations différentielles (hors grandeurs du Workspace) */
+const ID_DERIVEE = 1_000_000;
 
 export interface LigneResultat {
   texte: string;
@@ -36,6 +47,8 @@ export interface OptionsModelisation extends OptionsAjustement {
   ecartRelatif: boolean; // modelePourCent
   coeffCorrel: boolean;
   pValeur: boolean;
+  /** équation différentielle : y(début) ajusté comme paramètre (ajusteOrigine) */
+  ajusteOrigine: boolean;
 }
 
 export const OPTIONS_DEFAUT: OptionsModelisation = {
@@ -46,6 +59,7 @@ export const OPTIONS_DEFAUT: OptionsModelisation = {
   ecartRelatif: false,
   coeffCorrel: false,
   pValeur: false,
+  ajusteOrigine: false,
 };
 
 export interface ErreurModele {
@@ -148,11 +162,19 @@ export class Modelisation {
       // « a=2 » : réglage d'un paramètre existant, ignoré (TypeDeLigne → commentaire)
       if (!superpose && (ignorer.has(nomY) || this.ws.byName(nomY)?.kind === 'parametre')) return;
       const yG = this.ws.byName(nomY);
-      const reste = t.slice(i, posEgal);
-      if (/^['"]/.test(reste) || /\[i\]/.test(reste)) {
+      const resteBrut = t.slice(i, posEgal);
+      if (/\[i\]/.test(resteBrut)) {
         this.erreurs.push({
-          ligne: n, message: 'Modélisation par équation différentielle : pas encore disponible dans la version web', pos: 0, len: posEgal,
+          ligne: n, message: "Modélisation par la méthode d'Euler : pas encore disponible dans la version web", pos: 0, len: posEgal,
         });
+        return;
+      }
+      // y'(t)= ou y"(t)= : équation différentielle (CompileM)
+      let ordre = 0;
+      for (const c of resteBrut) ordre += c === "'" ? 1 : c === '"' ? 2 : 0;
+      const reste = resteBrut.replace(/['"]/g, '');
+      if (ordre > 2) {
+        this.erreurs.push({ ligne: n, message: "Équation différentielle d'ordre supérieur à 2", pos: 0, len: posEgal });
         return;
       }
       if (!yG || yG.kind !== 'variable') {
@@ -168,11 +190,37 @@ export class Modelisation {
           return;
         }
       }
+      const premiere = this.ws.grandeurs.find((g) => g.kind === 'variable');
+      const idYp = ID_DERIVEE + 2 * n;
+      let y0: GrandeurRT | undefined;
+      let yp0: GrandeurRT | undefined;
+      if (ordre > 0) {
+        if ((xG && xG !== premiere) || yG === premiere) {
+          this.erreurs.push({
+            ligne: n, message: `Équation différentielle : la variable doit être ${premiere?.nom ?? 'la première variable'}`, pos: 0, len: posEgal,
+          });
+          return;
+        }
+        xG = premiere;
+        // valeurs initiales (IndexGrandeurInitiale) : grandeur existante, sinon paramètre créé
+        const initiale = (nomI: string): GrandeurRT | undefined => {
+          const g = this.ws.byName(nomI);
+          if (g && g.kind !== 'parametre') return g;
+          if (creer) {
+            creer(nomI);
+            return undefined;
+          }
+          return g;
+        };
+        if (!superpose ? this.options.ajusteOrigine : true) y0 = initiale(yG.nom + '0');
+        if (ordre === 2) yp0 = initiale(yG.nom + "'0");
+      }
       const expr = t.slice(posEgal + (superpose ? 2 : 1));
       let compiled;
       try {
         compiled = compile(expr, {
           resolve: (s) => {
+            if (ordre > 0 && normaliserNom(s) === yG.nom + "'") return { nom: s, genre: 'variable', id: idYp };
             const g = this.ws.byName(s);
             if (!g) return undefined;
             if (creer && g.kind === 'parametre') return undefined; // recréé dans l'ordre d'apparition
@@ -198,8 +246,10 @@ export class Modelisation {
         return;
       }
       const params = [...compiled.depend].filter((id) => id < 0 || this.ws.grandeurs.find((g) => g.id === id)?.kind === 'parametre');
+      for (const g of [y0, yp0]) if (g?.kind === 'parametre' && !params.includes(g.id)) params.unshift(g.id);
       const m: ModeleCompile = {
         ligne: n, texte: t, enTete: t.slice(0, posEgal).trim(), y: yG, x: xG, ast: compiled.ast, params, ajuste: !superpose,
+        ordre: ordre as 0 | 1 | 2, idYp: ordre > 0 ? idYp : undefined, y0, yp0,
       };
       (superpose ? this.superposes : this.modeles).push(m);
     });
@@ -237,7 +287,20 @@ export class Modelisation {
     }
     const inconnus = new Set(this.parametres.map((p) => p.id));
     for (const m of [...this.modeles, ...this.superposes]) {
-      deduireUnites(m.ast, connues.get(m.y.id), connues, inconnus);
+      const uy = connues.get(m.y.id);
+      const ux = connues.get(m.x.id);
+      if (m.ordre > 0) {
+        // y' = y/t, y'' = y/t² ; y0 a l'unité de y, y'0 celle de y'
+        const up = uy && ux ? produit(uy, ux, -1) : undefined;
+        if (up) connues.set(m.idYp!, up);
+        for (const [g, u] of [[m.y0, uy], [m.yp0, up]] as const) {
+          if (g && u && inconnus.has(g.id)) {
+            connues.set(g.id, u);
+            inconnus.delete(g.id);
+          }
+        }
+        deduireUnites(m.ast, uy && ux ? produit(uy, ux, -m.ordre) : undefined, connues, inconnus);
+      } else deduireUnites(m.ast, uy, connues, inconnus);
     }
     this.unitesDeduites.clear();
     for (const p of this.parametres) {
@@ -268,7 +331,7 @@ export class Modelisation {
         case 'pw': n.tests.forEach((x) => voir(x, false)); n.values.forEach((x) => voir(x, false)); voir(n.els, false); return;
       }
     };
-    for (const m of this.modeles) voir(m.ast, false);
+    for (const m of this.modeles) if (m.ordre === 0) voir(m.ast, false);
     for (const [id, d] of diviseur) if (d) this.inverses.add(id);
   }
 
@@ -276,6 +339,7 @@ export class Modelisation {
   private reperesSinusoides() {
     this.sinusoides = [];
     for (const m of this.modeles) {
+      if (m.ordre > 0) continue;
       const e = m.texte.slice(m.texte.indexOf('=') + 1);
       const E = e.toUpperCase();
       let pos = E.indexOf('*SIN(');
@@ -404,11 +468,104 @@ export class Modelisation {
 
   /** Valeur d'un modèle en un point i de la page, éventuellement pour une abscisse imposée. */
   evaluer(m: ModeleCompile, p: number, i: number, params?: ArrayLike<number>, x?: number): number {
+    if (m.ordre > 0) return this.solutionDiff(m, p, params)[i] ?? NaN;
     const s = new Map<number, number>();
     const ps = this.parametres;
     ps.forEach((g, k) => s.set(g.id, params ? params[k] : this.valeurParam(p, g)));
     if (x !== undefined) s.set(m.x.id, x);
     return this.ws.evaluerAvec(m.ast, p, i, s);
+  }
+
+  /** Dernière solution calculée par modèle différentiel (même page, mêmes paramètres et mêmes données) */
+  private cacheDiff = new Map<ModeleCompile, { page: PageData; cle: string; bornes: string; y: Float64Array }>();
+
+  /**
+   * Solution d'une équation différentielle entre les bornes du modèle (NaN ailleurs).
+   * Port de EquationDiff1 / EquationDiff2 (systdiff.pas) : Runge-Kutta d'ordre 4 partant du début,
+   * un pas par intervalle à l'ordre 1, jusqu'à 10 sous-pas à l'ordre 2 ; les autres variables
+   * de l'équation prennent la valeur du point de mesure le plus proche (SetTemps).
+   */
+  solutionDiff(m: ModeleCompile, p: number, params?: ArrayLike<number>): Float64Array {
+    const ps = this.parametres;
+    const vals = Array.from(ps, (g, k) => (params ? params[k] : this.valeurParam(p, g)));
+    const mi = this.modeles.indexOf(m);
+    const n = this.doc.pages[p].nmes;
+    const [d, f] = mi >= 0 ? this.bornes(p, mi) : [0, n - 1];
+    const page = this.ws.pages[p];
+    const cle = vals.join(',');
+    const bornes = d + ':' + f;
+    const c = this.cacheDiff.get(m);
+    if (c && c.page === page && c.cle === cle && c.bornes === bornes) return c.y;
+    const out = new Float64Array(n).fill(NaN);
+    this.cacheDiff.set(m, { page, cle, bornes, y: out });
+    const T = this.ws.colonne(p, m.x);
+    const Y = this.ws.colonne(p, m.y);
+    if (!T || !Y || f <= d) return out;
+    const s = new Map<number, number>();
+    ps.forEach((g, k) => s.set(g.id, vals[k]));
+    const valeurDe = (g: GrandeurRT | undefined, defaut: number) => {
+      if (!g) return defaut;
+      if (g.kind === 'parametre') return s.get(g.id) ?? NaN;
+      return g.kind === 'variable' ? (this.ws.colonne(p, g)?.[d] ?? NaN) : this.ws.valeur(p, g);
+    };
+    const y0 = valeurDe(m.y0, Y[d]);
+    const yp0 = m.ordre === 2 ? valeurDe(m.yp0, NaN) : 0;
+    // SetTemps : ligne de mesure la plus proche de t (abscisses supposées régulières)
+    const t0 = T[0], tN = T[n - 1];
+    const ligne = (t: number) => {
+      let k = Math.round(((n - 1) * (t - t0)) / (tN - t0));
+      if (!(k >= 0)) k = 0;
+      else if (k >= n) k = n - 1;
+      return k;
+    };
+    const f_ = (t: number, y: number, yp: number) => {
+      s.set(m.x.id, t);
+      s.set(m.y.id, y);
+      s.set(m.idYp!, yp);
+      return this.ws.evaluerAvec(m.ast, p, ligne(t), s);
+    };
+    if (m.ordre === 1) {
+      out[d] = y0;
+      for (let i = d; i < f; i++) {
+        const t = T[i];
+        const h2 = (T[i + 1] - t) / 2;
+        const yi = out[i];
+        const k1 = f_(t, yi, NaN);
+        const k2 = f_(t + h2, yi + h2 * k1, NaN);
+        const k3 = f_(t + h2, yi + h2 * k2, NaN);
+        const k4 = f_(t + 2 * h2, yi + 2 * h2 * k3, NaN);
+        out[i + 1] = yi + (h2 * (k1 + 2 * k2 + 2 * k3 + k4)) / 3;
+      }
+      return out;
+    }
+    // ordre 2 : sous-pas (GetNbre avec NmesMax = 1024)
+    const nbre = f - d;
+    const pas = Math.min(10, Math.max(1, Math.floor(1024 / nbre)));
+    const total = nbre * pas;
+    const X = new Float64Array(total + 1);
+    for (let i = d; i < f; i++) {
+      const h = (T[i + 1] - T[i]) / pas;
+      for (let j = 0; j < pas; j++) X[j + (i - d) * pas] = T[i] + j * h;
+    }
+    X[total] = T[f];
+    let y = y0, yp = yp0;
+    out[d] = y;
+    for (let i = 0; i < total; i++) {
+      const t = X[i];
+      const h2 = (X[i + 1] - t) / 2;
+      // Calc : (valeur, dérivée) à chaque étape
+      const a1 = f_(t, y, yp);
+      const y2 = y + h2 * yp, yp2 = yp + h2 * a1;
+      const a2 = f_(t + h2, y2, yp2);
+      const y3 = y + h2 * yp2, yp3 = yp + h2 * a2;
+      const a3 = f_(t + h2, y3, yp3);
+      const y4 = y + 2 * h2 * yp3, yp4 = yp + 2 * h2 * a3;
+      const a4 = f_(t + 2 * h2, y4, yp4);
+      y += (h2 * (yp + 2 * yp2 + 2 * yp3 + yp4)) / 3;
+      yp += (h2 * (a1 + 2 * a2 + 2 * a3 + a4)) / 3;
+      if ((i + 1) % pas === 0) out[d + (i + 1) / pas] = y;
+    }
+    return out;
   }
 
   /** Lance la modélisation de la page p (ajuste = bouton « Ajuster »). */
@@ -660,7 +817,7 @@ export class Modelisation {
   }
 
   estLineaire(m: ModeleCompile): boolean {
-    return m.ast.k === 'op' && (m.ast.op === '+' || m.ast.op === '*') && m.params.length <= 2;
+    return m.ordre === 0 && m.ast.k === 'op' && (m.ast.op === '+' || m.ast.op === '*') && m.params.length <= 2;
   }
 
   private correlation(p: number, mi: number): number {

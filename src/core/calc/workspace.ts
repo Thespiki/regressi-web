@@ -7,7 +7,8 @@ import { GenreCalcul, variablesExp, constantesExp, type RegressiDoc } from '../m
 import { compile, CompileError, type Compiled, type Genre, type Node, type SymbolRef, isLettre, isCaracGrandeur } from './compiler';
 import { FONCTIONS, delphiRound, type AngleMode } from './mathfn';
 import { deriveeGauss } from './derivee';
-import { ecrireUnite, lireUnite, uniteExpression, type Unite } from '../modele/unites';
+import { ecrireUnite, lireUnite, produit, uniteExpression, type Unite } from '../modele/unites';
+import { integrerSysteme, type MembreSysteme } from './equadiff';
 
 export type Kind = 'variable' | 'constante' | 'constanteGlb' | 'parametre';
 
@@ -31,6 +32,17 @@ export interface GrandeurRT {
   /** Expressions d'incertitude de type A et B (grandeurs expérimentales) */
   uA?: Compiled | null;
   uB?: Compiled | null;
+  /** Équation différentielle y' = f ou y'' = f portée par la grandeur y (compiled = f) */
+  diff?: { ordre: 1 | 2; idP1: number; idP2?: number };
+  /** Dérivée y' ou y'' calculée par l'équation différentielle de la grandeur d'id deDiff */
+  deDiff?: number;
+  /** Méthode d'Euler : définition récurrente x[i] = f(x[i-1]…) */
+  euler?: boolean;
+}
+
+/** Nom d'une grandeur avec x" écrit x'' */
+export function normaliserNom(nom: string): string {
+  return nom.replace(/"/g, "''");
 }
 
 export interface MemoErreur {
@@ -86,7 +98,7 @@ export class Workspace {
     const expCols = new Map(variablesExp(doc).map((v, i) => [v, i]));
     doc.variables.forEach((v, i) => {
       this.grandeurs.push({
-        id: id++, nom: v.nom, unite: v.unite, kind: 'variable',
+        id: id++, nom: normaliserNom(v.nom), unite: v.unite, kind: 'variable',
         calculee: v.genreC !== GenreCalcul.experimentale && v.genreC !== GenreCalcul.texte,
         expression: '', compiled: null, indexDoc: i, colExp: expCols.get(v) ?? -1, ligneMemo: -1,
       });
@@ -94,7 +106,7 @@ export class Workspace {
     const cexp = constantesExp(doc);
     doc.constantes.forEach((c, i) => {
       this.grandeurs.push({
-        id: id++, nom: c.nom, unite: c.unite, kind: 'constante', calculee: c.genreC !== GenreCalcul.experimentale,
+        id: id++, nom: normaliserNom(c.nom), unite: c.unite, kind: 'constante', calculee: c.genreC !== GenreCalcul.experimentale,
         expression: '', compiled: null, indexDoc: i, colExp: cexp.indexOf(c), ligneMemo: -1,
       });
     });
@@ -144,9 +156,85 @@ export class Workspace {
   compileMemo() {
     const lignes = this.doc.memoGrandeurs;
     const definies = new Set<number>();
+    // Grandeurs utilisables avant leur ligne : équations différentielles (systèmes couplés) et x[i]=
+    const predeclarees = new Set<number>();
+    const lignesDiff = new Map<number, { base: GrandeurRT; p1: GrandeurRT; p2?: GrandeurRT; ordre: 1 | 2 }>();
+    const lignesEuler = new Map<number, GrandeurRT>();
+    const lignesIgnorees = new Set<number>();
+    const nouvelleId = () => (this.grandeurs.length ? Math.max(...this.grandeurs.map((x) => x.id)) + 1 : 0);
+    const declarer = (nom: string, n: number): GrandeurRT | null => {
+      const g = this.byName(nom);
+      if (g) {
+        if (!g.calculee || g.kind !== 'variable') {
+          this.erreurs.push({ ligne: n, message: `${nom} existe déjà (grandeur expérimentale)`, pos: 0, len: nom.length });
+          return null;
+        }
+        return g;
+      }
+      const ng: GrandeurRT = {
+        id: nouvelleId(), nom, unite: '', kind: 'variable', calculee: true, expression: '', compiled: null,
+        indexDoc: -1, colExp: -1, ligneMemo: n,
+      };
+      this.grandeurs.push(ng);
+      return ng;
+    };
+    for (const g of this.grandeurs) {
+      delete g.diff;
+      delete g.deDiff;
+      delete g.euler;
+    }
+    for (let n = 0; n < lignes.length; n++) {
+      if (isLigneComment(lignes[n])) continue;
+      const t = lignes[n].trim();
+      const posEgal = t.indexOf('=');
+      if (posEgal <= 0) continue;
+      const nom = normaliserNom(t.slice(0, posEgal).trim());
+      const md = /^(.+?)('{1,2})$/.exec(nom);
+      const me = /^(.+?)\s*\[\s*i\s*\]$/.exec(nom);
+      if (md && nomCorrect(md[1])) {
+        let expr = t.slice(posEgal + 1);
+        const us = expr.indexOf('_');
+        if (us >= 0) expr = expr.slice(0, us);
+        if (!expr.trim()) {
+          lignesIgnorees.add(n); // « y''= » sans expression : ignorée
+          continue;
+        }
+        const ordre = md[2].length as 1 | 2;
+        const base = declarer(md[1], n);
+        const p1 = base && declarer(md[1] + "'", n);
+        const p2 = p1 && ordre === 2 ? declarer(md[1] + "''", n) : undefined;
+        if (!base || !p1 || p2 === null) {
+          lignesIgnorees.add(n);
+          continue;
+        }
+        p1.deDiff = base.id;
+        if (p2) p2.deDiff = base.id;
+        for (const g of [base, p1, p2]) if (g) predeclarees.add(g.id);
+        lignesDiff.set(n, { base, p1, p2, ordre });
+      } else if (me && nomCorrect(me[1])) {
+        const g = declarer(me[1], n);
+        if (!g) {
+          lignesIgnorees.add(n);
+          continue;
+        }
+        predeclarees.add(g.id);
+        lignesEuler.set(n, g);
+      }
+    }
+    const compilerDans = (g: GrandeurRT, expr: string) =>
+      compile(expr, {
+        self: { nom: g.nom, genre: 'variable', id: g.id },
+        resolve: (s) => {
+          const r = this.byName(s);
+          if (!r || r === g) return undefined;
+          // une grandeur calculée n'est utilisable qu'après sa définition
+          if (r.calculee && !definies.has(r.id) && !predeclarees.has(r.id)) return undefined;
+          return this.symbolOf(r);
+        },
+      });
     for (let n = 0; n < lignes.length; n++) {
       const brute = lignes[n];
-      if (isLigneComment(brute)) continue;
+      if (isLigneComment(brute) || lignesIgnorees.has(n)) continue;
       const t = brute.trim();
       if (/^for\s/i.test(t) || /^end(\s|;|for|$)/i.test(t)) {
         this.erreurs.push({ ligne: n, message: 'Boucles « for » : pas encore disponibles dans la version web', pos: 0, len: t.length });
@@ -156,13 +244,49 @@ export class Workspace {
       if (posEgal <= 0) continue; // valeur immédiate : affichée plus tard
       let nom = t.slice(0, posEgal).trim();
       let expr = t.slice(posEgal + 1);
-      if (/['"]$/.test(nom) || /\[\s*\d\s*\]$/.test(nom) || /\[i\]$/.test(nom)) {
-        this.erreurs.push({
-          ligne: n, message: 'Équations différentielles et méthode d\'Euler : pas encore disponibles dans la version web',
-          pos: 0, len: nom.length,
-        });
+      const ld = lignesDiff.get(n);
+      if (ld) {
+        let unite = '';
+        const us = expr.indexOf('_');
+        if (us >= 0) {
+          unite = expr.slice(us + 1).trim();
+          expr = expr.slice(0, us);
+        }
+        const { base, p1, p2, ordre } = ld;
+        if (definies.has(base.id)) {
+          this.erreurs.push({ ligne: n, message: `${base.nom} est défini deux fois`, pos: 0, len: nom.length });
+          continue;
+        }
+        try {
+          const compiled = compilerDans(p2 ?? p1, expr);
+          base.compiled = compiled;
+          base.expression = expr;
+          base.ligneMemo = n;
+          base.kind = 'variable';
+          base.diff = { ordre, idP1: p1.id, idP2: p2?.id };
+          for (const g of [p1, p2]) if (g) g.ligneMemo = n;
+          if (unite) {
+            base.unite = unite;
+            base.uniteImposee = true;
+          }
+          // unités des dérivées : y/t, y/t²
+          const t0 = this.grandeurs.find((g) => g.kind === 'variable');
+          const uy = base.unite ? lireUnite(base.unite) : undefined;
+          const ut = t0?.unite ? lireUnite(t0.unite) : undefined;
+          if (uy && ut) {
+            p1.unite = ecrireUnite(produit(uy, ut, -1));
+            if (p2) p2.unite = ecrireUnite(produit(uy, ut, -2));
+          }
+          definies.add(base.id);
+        } catch (e) {
+          if (e instanceof CompileError) {
+            this.erreurs.push({ ligne: n, message: e.message, pos: posEgal + 1 + e.pos, len: e.len });
+          } else throw e;
+        }
         continue;
       }
+      const le = lignesEuler.get(n);
+      if (le) nom = le.nom;
       if (!nomCorrect(nom)) {
         this.erreurs.push({ ligne: n, message: `Nom de grandeur incorrect : ${nom}`, pos: 0, len: nom.length });
         continue;
@@ -188,23 +312,15 @@ export class Workspace {
       if (!g) {
         // Comme Regressi : la grandeur est créée avant la compilation (définitions récursives xn[i-1]).
         g = {
-          id: this.grandeurs.length ? Math.max(...this.grandeurs.map((x) => x.id)) + 1 : 0,
+          id: nouvelleId(),
           nom, unite, kind: 'variable', calculee: true, expression: expr, compiled: null, indexDoc: -1, colExp: -1, ligneMemo: n,
         };
         this.grandeurs.push(g);
       }
       try {
-        const self = g;
-        const compiled = compile(expr, {
-          self: { nom: self.nom, genre: 'variable', id: self.id },
-          resolve: (s) => {
-            const r = this.byName(s);
-            if (!r || r === self) return undefined;
-            // une grandeur calculée n'est utilisable qu'après sa définition
-            if (r.calculee && !definies.has(r.id)) return undefined;
-            return this.symbolOf(r);
-          },
-        });
+        const compiled = compilerDans(g, expr);
+        // x[i]= ou référence à x[i-k] dans sa propre définition : méthode d'Euler
+        if (compiled.genre === 'variable' && (le || refIndexee(compiled.ast, g.id))) g.euler = true;
         g.expression = expr;
         g.compiled = compiled;
         g.ligneMemo = n;
@@ -232,7 +348,9 @@ export class Workspace {
       }
     }
     // Grandeurs calculées du fichier dont la définition a disparu du mémo
-    this.grandeurs = this.grandeurs.filter((g) => !g.calculee || g.compiled);
+    this.grandeurs = this.grandeurs.filter(
+      (g) => !g.calculee || g.compiled || (g.deDiff !== undefined && this.grandeurs.some((b) => b.id === g.deDiff && b.diff)),
+    );
   }
 
   /** Résultats de calculs portant sur toute une colonne (dérivées…), par nœud et par page */
@@ -300,7 +418,17 @@ export class Workspace {
     });
     this.constGlb.clear();
     const calc = this.grandeurs.filter((g) => g.calculee && g.compiled).sort((a, b) => a.ligneMemo - b.ligneMemo);
+    const systemeEuler = this.membresSysteme(calc, (g) => !!g.euler);
+    const systemeDiff = this.membresSysteme(calc, (g) => !!g.diff);
+    const faites = new Set<number>();
     for (const g of calc) {
+      if (faites.has(g.id)) continue;
+      for (const [sys, calculer] of [[systemeEuler, this.calculEuler], [systemeDiff, this.calculDiff]] as const) {
+        if (!sys.some((m) => m.id === g.id)) continue;
+        for (let p = 0; p < this.pages.length; p++) calculer.call(this, sys, p);
+        for (const m of sys) faites.add(m.id);
+      }
+      if (faites.has(g.id)) continue;
       if (g.kind === 'constanteGlb') {
         const v = this.evaluer(g.compiled!.ast, 0, 0);
         this.constGlb.set(g.id, v);
@@ -318,6 +446,122 @@ export class Workspace {
         this.propagerIncertitude(g, p);
       }
     }
+  }
+
+  /**
+   * Grandeurs calculées ensemble, ligne par ligne (ChercheEuler / ChercheSystDiff de gestVar.pas) :
+   * le noyau (équations différentielles ou définitions d'Euler) et les fonctions qu'il utilise
+   * qui dépendent de lui ou sont définies entre ses lignes. Ordre du mémo.
+   */
+  private membresSysteme(calc: GrandeurRT[], noyau: (g: GrandeurRT) => boolean): GrandeurRT[] {
+    const membres = calc.filter((g) => g.kind === 'variable' && noyau(g));
+    if (!membres.length) return [];
+    const variab = new Set<number>();
+    const depend = new Set<number>();
+    const ajoute = (g: GrandeurRT) => {
+      variab.add(g.id);
+      if (g.diff) {
+        variab.add(g.diff.idP1);
+        if (g.diff.idP2 !== undefined) variab.add(g.diff.idP2);
+      }
+      for (const d of g.compiled!.depend) depend.add(d);
+    };
+    membres.forEach(ajoute);
+    let modif = true;
+    while (modif) {
+      modif = false;
+      const lignes = membres.map((m) => m.ligneMemo);
+      const premiere = Math.min(...lignes);
+      const derniere = Math.max(...lignes);
+      for (const g of calc) {
+        if (variab.has(g.id) || g.kind !== 'variable' || g.diff || g.euler || contientSerie(g.compiled!.ast)) continue;
+        if (!depend.has(g.id)) continue;
+        const lie = [...g.compiled!.depend].some((d) => variab.has(d));
+        if (lie || (g.ligneMemo > premiere && g.ligneMemo < derniere)) {
+          membres.push(g);
+          ajoute(g);
+          modif = true;
+        }
+      }
+    }
+    return membres.sort((a, b) => a.ligneMemo - b.ligneMemo);
+  }
+
+  /** Message signalé une seule fois sur la ligne du mémo */
+  private signaler(ligne: number, message: string) {
+    if (!this.erreurs.some((e) => e.ligne === ligne && e.message === message)) this.erreurs.push({ ligne, message, pos: 0, len: 0 });
+  }
+
+  /** Méthode d'Euler (CalculEuler) : calcul ligne par ligne, valeur non définie remplacée par 0. */
+  private calculEuler(membres: GrandeurRT[], p: number) {
+    const d = this.pages[p];
+    const N = d.nmes;
+    const debut = new Map<number, number>();
+    for (const m of membres) {
+      const col = new Float64Array(N).fill(NaN);
+      d.vars.set(m.id, col);
+      let i0 = 0;
+      if (m.euler && N > 0) {
+        const init = this.byName(m.nom + '[0]');
+        if (init) {
+          col[0] = this.symVal(init.id, p, 0);
+          i0 = 1;
+        } else col[0] = 0;
+      }
+      debut.set(m.id, i0);
+    }
+    for (let i = 0; i < N; i++) {
+      for (const m of membres) {
+        if (i < debut.get(m.id)!) continue;
+        const z = this.evaluer(m.compiled!.ast, p, i);
+        d.vars.get(m.id)![i] = Number.isNaN(z) ? 0 : z;
+      }
+    }
+  }
+
+  /** Équations différentielles (ChercheSystDiff + CalculDiff12) */
+  private calculDiff(membres: GrandeurRT[], p: number) {
+    const d = this.pages[p];
+    const N = d.nmes;
+    const t = this.grandeurs.find((g) => g.kind === 'variable');
+    const ids: number[] = [];
+    for (const m of membres) {
+      ids.push(m.id);
+      if (m.diff) {
+        ids.push(m.diff.idP1);
+        if (m.diff.idP2 !== undefined) ids.push(m.diff.idP2);
+      }
+    }
+    for (const id of ids) d.vars.set(id, new Float64Array(N).fill(NaN));
+    const tv = t ? d.vars.get(t.id) : undefined;
+    if (!t || !tv || N === 0) return;
+    const init = new Map<number, { y0: number; yp0: number }>();
+    for (const m of membres) {
+      if (!m.diff) continue;
+      const lire = (nom: string) => {
+        const c = this.byName(nom);
+        return c && c.kind !== 'variable' ? this.symVal(c.id, p, 0) : NaN;
+      };
+      const y0 = lire(m.nom + '0');
+      const yp0 = m.diff.ordre === 2 ? lire(m.nom + "'0") : 0;
+      if (!Number.isFinite(y0)) {
+        this.signaler(m.ligneMemo, `Valeur initiale ${m.nom}0 non définie`);
+        return;
+      }
+      if (!Number.isFinite(yp0)) {
+        this.signaler(m.ligneMemo, `Valeur initiale ${m.nom}'0 non définie`);
+        return;
+      }
+      init.set(m.id, { y0, yp0 });
+    }
+    const sys: MembreSysteme[] = membres.map((m) => {
+      const ast = m.compiled!.ast;
+      const f = (courant: Map<number, number>, i: number) => this.evaluerAvec(ast, p, i, courant);
+      if (m.diff) return { type: m.diff.ordre === 2 ? 'diff2' : 'diff1', id: m.id, idP1: m.diff.idP1, idP2: m.diff.idP2, f };
+      return { type: 'fonction', id: m.id, f };
+    });
+    const res = integrerSysteme(sys, tv, t.id, N, init);
+    for (const [id, col] of res.colonnes) d.vars.set(id, col);
   }
 
   /**
@@ -405,8 +649,9 @@ export class Workspace {
     }
   }
 
-  private symVal(id: number, p: number, i: number): number {
-    if (this.surcharge) {
+  private symVal(id: number, p: number, i: number, indexee = false): number {
+    // une valeur imposée vaut pour la ligne et la page courantes, pas pour x[i-1] ni a[2]
+    if (this.surcharge && !indexee) {
       const v = this.surcharge.get(id);
       if (v !== undefined) return v;
     }
@@ -470,11 +715,11 @@ export class Workspace {
         if (n.s.genre === 'variable') {
           const ligne = n.ligne ? delphiRound(this.ev(n.ligne, p, i)) : n.num;
           const page = n.page ? delphiRound(this.ev(n.page, p, i)) - 1 : p;
-          return this.symVal(n.s.id, page, ligne);
+          return this.symVal(n.s.id, page, ligne, ligne !== i || page !== p);
         }
         const page = delphiRound(n.ligne ? this.ev(n.ligne, p, i) : n.num) - 1;
         if (page < 0 || page >= this.pages.length) return NaN;
-        return this.symVal(n.s.id, page, 0);
+        return this.symVal(n.s.id, page, 0, page !== p);
       }
       case 'incert': {
         const d = this.pages[p];
@@ -583,6 +828,19 @@ function nomCorrect(s: string): boolean {
   if (['j', 'π', 'Π', 'pi', 'Pi'].includes(s)) return false;
   if (s.toUpperCase() in FONCTIONS) return false;
   return Array.from(s).every((c) => isCaracGrandeur(c));
+}
+
+/** Vrai si l'expression contient la grandeur id suivie d'un indice (x[i-1]) */
+function refIndexee(n: Node, id: number): boolean {
+  switch (n.k) {
+    case 'idx': return (n.s.id === id && n.s.genre === 'variable') || (!!n.ligne && refIndexee(n.ligne, id)) || (!!n.page && refIndexee(n.page, id));
+    case 'op': return refIndexee(n.l, id) || refIndexee(n.r, id);
+    case 'fn': return refIndexee(n.a, id);
+    case 'if': return refIndexee(n.t, id) || refIndexee(n.p, id) || refIndexee(n.n, id);
+    case 'pw': return n.tests.some((x) => refIndexee(x, id)) || n.values.some((x) => refIndexee(x, id)) || refIndexee(n.els, id);
+    case 'glb': return (!!n.arg && refIndexee(n.arg, id)) || n.extra.some((x) => !!x && refIndexee(x, id));
+    default: return false;
+  }
 }
 
 /** Vrai si l'expression utilise plusieurs lignes (fonctions globales, indices) : pas de propagation simple. */
