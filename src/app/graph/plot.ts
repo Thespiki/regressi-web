@@ -1,0 +1,223 @@
+/**
+ * Tracé du graphe des variables sur un canvas, dans le style de Regressi
+ * (axes fléchés passant par zéro, graduations à virgule, croix pour les points).
+ * Première version : port partiel de graphker.pas.
+ */
+import { formatGraduation, pasRond } from '../format';
+
+export interface Courbe {
+  x: Float64Array;
+  y: Float64Array;
+  couleur: string;
+  points: boolean;
+  ligne: boolean;
+  nomY: string;
+}
+
+export interface Axes {
+  nomX: string;
+  nomY: string;
+  xmin: number;
+  xmax: number;
+  ymin: number;
+  ymax: number;
+}
+
+export interface Repere {
+  gauche: number;
+  droite: number;
+  haut: number;
+  bas: number;
+  axes: Axes;
+  versEcranX(x: number): number;
+  versEcranY(y: number): number;
+  versMondeX(px: number): number;
+  versMondeY(py: number): number;
+}
+
+/** Convertit un TColor Delphi (BGR) en couleur CSS. */
+export function couleurDelphi(c: number, defaut = '#000'): string {
+  if (!Number.isFinite(c)) return defaut;
+  const n = c & 0xffffff;
+  const r = n & 255;
+  const g = (n >> 8) & 255;
+  const b = (n >> 16) & 255;
+  return `rgb(${r},${g},${b})`;
+}
+
+/** Bornes automatiques avec une petite marge, en incluant zéro si proche (comme l'option « zéro » de Regressi). */
+export function bornesAuto(valeurs: Float64Array[], inclureZero: boolean): [number, number] {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const v of valeurs) for (const z of v) if (Number.isFinite(z)) { if (z < min) min = z; if (z > max) max = z; }
+  if (!Number.isFinite(min)) return [0, 1];
+  if (inclureZero) {
+    if (min > 0 && min < (max - min) * 0.5) min = 0;
+    if (max < 0 && -max < (max - min) * 0.5) max = 0;
+  }
+  if (min === max) {
+    const d = Math.abs(min) || 1;
+    min -= d / 2;
+    max += d / 2;
+  }
+  const m = (max - min) * 0.04;
+  return [min - (min === 0 ? 0 : m), max + m];
+}
+
+export function dessiner(ctx: CanvasRenderingContext2D, largeur: number, hauteur: number, axes: Axes, courbes: Courbe[]): Repere {
+  ctx.clearRect(0, 0, largeur, hauteur);
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, largeur, hauteur);
+  ctx.font = '19px "Segoe UI", system-ui, sans-serif';
+
+  const gauche = 70;
+  const droite = largeur - 22;
+  const haut = 40;
+  const bas = hauteur - 80;
+  const { xmin, xmax, ymin, ymax } = axes;
+  const sx = (droite - gauche) / (xmax - xmin);
+  const sy = (bas - haut) / (ymax - ymin);
+  const versEcranX = (x: number) => gauche + (x - xmin) * sx;
+  const versEcranY = (y: number) => bas - (y - ymin) * sy;
+  const rep: Repere = {
+    gauche, droite, haut, bas, axes, versEcranX, versEcranY,
+    versMondeX: (px) => xmin + (px - gauche) / sx,
+    versMondeY: (py) => ymin + (bas - py) / sy,
+  };
+
+  // Axes : l'axe des abscisses passe par y=0 s'il est visible, sinon en bas.
+  const yAxeX = ymin <= 0 && ymax >= 0 ? versEcranY(0) : bas;
+  const xAxeY = gauche - 8; // axe des ordonnées à gauche (comme Regressi)
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(xAxeY, bas + 2);
+  ctx.lineTo(xAxeY, haut - 14);
+  ctx.moveTo(gauche - 40, yAxeX);
+  ctx.lineTo(droite + 16, yAxeX);
+  ctx.stroke();
+  fleche(ctx, xAxeY, haut - 14, 'haut');
+  fleche(ctx, droite + 16, yAxeX, 'droite');
+  // trait vertical en x=0 si visible
+  if (xmin < 0 && xmax > 0) {
+    ctx.beginPath();
+    ctx.moveTo(versEcranX(0), bas + 2);
+    ctx.lineTo(versEcranX(0), haut);
+    ctx.stroke();
+  } else if (xmin === 0) {
+    ctx.beginPath();
+    ctx.moveTo(gauche, yAxeX);
+    ctx.lineTo(gauche, haut);
+    ctx.stroke();
+  }
+
+  // Graduations X
+  ctx.fillStyle = '#000';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  const px = pasRond(xmax - xmin, Math.max(2, Math.floor((droite - gauche) / 140)));
+  for (let v = Math.ceil(xmin / px) * px; v <= xmax + px * 1e-9; v += px) {
+    const e = versEcranX(v);
+    ctx.beginPath();
+    ctx.moveTo(e, yAxeX);
+    ctx.lineTo(e, yAxeX - 7);
+    ctx.stroke();
+    ctx.fillText(formatGraduation(v, px), e, Math.min(yAxeX, bas) + 12);
+    // petites graduations
+    for (let k = 1; k < 5; k++) {
+      const e2 = versEcranX(v + (k * px) / 5);
+      if (e2 > droite) break;
+      ctx.beginPath();
+      ctx.moveTo(e2, yAxeX);
+      ctx.lineTo(e2, yAxeX - 3);
+      ctx.stroke();
+    }
+  }
+  // Graduations Y
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'bottom';
+  const py = pasRond(ymax - ymin, Math.max(2, Math.floor((bas - haut) / 70)));
+  for (let v = Math.ceil(ymin / py) * py; v <= ymax + py * 1e-9; v += py) {
+    const e = versEcranY(v);
+    if (Math.abs(v) < py * 1e-9 && yAxeX !== bas) continue; // le 0 est sur l'axe X
+    ctx.beginPath();
+    ctx.moveTo(xAxeY, e);
+    ctx.lineTo(xAxeY - 4, e);
+    ctx.stroke();
+    ctx.fillText(formatGraduation(v, py), xAxeY - 2, e + 3);
+    for (let k = 1; k < 5; k++) {
+      const e2 = versEcranY(v + (k * py) / 5);
+      if (e2 < haut) break;
+      ctx.beginPath();
+      ctx.moveTo(xAxeY, e2);
+      ctx.lineTo(xAxeY - 2, e2);
+      ctx.stroke();
+    }
+  }
+  // Noms des axes « V/V » et « t/s »
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText(axes.nomY, xAxeY - 40, haut - 14);
+  ctx.textAlign = 'right';
+  ctx.fillText(axes.nomX, droite + 14, bas + 64);
+
+  // Courbes
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(gauche - 10, haut - 10, droite - gauche + 20, bas - haut + 20);
+  ctx.clip();
+  for (const c of courbes) {
+    ctx.strokeStyle = c.couleur;
+    ctx.lineWidth = 1.2;
+    if (c.ligne) {
+      ctx.beginPath();
+      let debut = true;
+      for (let i = 0; i < c.x.length; i++) {
+        const X = c.x[i];
+        const Y = c.y[i];
+        if (!Number.isFinite(X) || !Number.isFinite(Y)) {
+          debut = true;
+          continue;
+        }
+        const ex = versEcranX(X);
+        const ey = versEcranY(Y);
+        if (debut) ctx.moveTo(ex, ey);
+        else ctx.lineTo(ex, ey);
+        debut = false;
+      }
+      ctx.stroke();
+    }
+    if (c.points) {
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let i = 0; i < c.x.length; i++) {
+        const X = c.x[i];
+        const Y = c.y[i];
+        if (!Number.isFinite(X) || !Number.isFinite(Y)) continue;
+        const ex = Math.round(versEcranX(X)) + 0.5;
+        const ey = Math.round(versEcranY(Y)) + 0.5;
+        ctx.moveTo(ex - 4, ey);
+        ctx.lineTo(ex + 4, ey);
+        ctx.moveTo(ex, ey - 4);
+        ctx.lineTo(ex, ey + 4);
+      }
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+  return rep;
+}
+
+function fleche(ctx: CanvasRenderingContext2D, x: number, y: number, sens: 'haut' | 'droite') {
+  ctx.beginPath();
+  if (sens === 'haut') {
+    ctx.moveTo(x - 6, y + 16);
+    ctx.lineTo(x, y);
+    ctx.lineTo(x + 6, y + 16);
+  } else {
+    ctx.moveTo(x - 16, y - 6);
+    ctx.lineTo(x, y);
+    ctx.lineTo(x - 16, y + 6);
+  }
+  ctx.stroke();
+}

@@ -1,0 +1,310 @@
+<script lang="ts">
+  /** Fenêtre principale (regmain.pas) */
+  import MenuBar, { type Menu } from './MenuBar.svelte';
+  import Grandeurs from './windows/Grandeurs.svelte';
+  import Graphe from './windows/Graphe.svelte';
+  import { app, type Fenetre } from './state.svelte';
+  import { ICONES } from './icons';
+  import { ouvrirFichier, ouvrirFichierDepose, enregistrer } from './files';
+  import { pasDisponible } from './actions';
+
+  let dialogueClavier = $state(false);
+  let lignesClavier = $state([
+    { nom: 't', unite: 's' },
+    { nom: 'x', unite: 'm' },
+    { nom: '', unite: '' },
+  ]);
+  let survolDepot = $state(false);
+  let dialogueApropos = $state(false);
+
+  $effect(() => {
+    document.title = app.titre;
+  });
+
+  function voir(f: Fenetre) {
+    if (!app.doc) return;
+    if (f === 'grandeurs' || f === 'graphe') app.fenetre = f;
+    else pasDisponible({ fourier: 'Fourier', statistique: 'Statistique', grapheParam: 'Graphe des paramètres', grapheEuler: 'Graphe Euler', graphe3D: 'Graphe 3D' }[f]);
+  }
+
+  function page(delta: number | 'debut' | 'fin') {
+    if (!app.doc) return;
+    const n = app.doc.pages.length;
+    if (delta === 'debut') app.page = 0;
+    else if (delta === 'fin') app.page = n - 1;
+    else app.page = Math.min(n - 1, Math.max(0, app.page + delta));
+  }
+
+  function nouveauClavier() {
+    const noms = lignesClavier.filter((l) => l.nom.trim() !== '').map((l) => ({ nom: l.nom.trim(), unite: l.unite.trim() }));
+    if (noms.length === 0) return;
+    app.nouveauClavier(noms);
+    dialogueClavier = false;
+    app.onglet = 'tableau';
+  }
+
+  const nd = (nom: string) => () => pasDisponible(nom);
+  const ouvert = $derived(!!app.doc);
+
+  const menus = $derived<Menu[]>([
+    {
+      titre: 'Fichier',
+      items: [
+        {
+          label: 'Nouveau',
+          sous: [
+            { label: 'Clavier', action: () => (dialogueClavier = true) },
+            { label: 'Simulation', action: nd('Nouveau : simulation') },
+            { label: 'Presse-Papiers', action: nd('Nouveau : presse-papiers') },
+            { label: 'Video', action: nd('Vidéo (sera le module Pointage)') },
+            { label: 'Arduino/micro:bit', action: nd('Arduino / micro:bit') },
+            { label: 'Son', action: nd('Son') },
+            { label: 'Image', action: nd('Image') },
+            { label: 'Ephémérides IMCCE', action: nd('Éphémérides IMCCE') },
+          ],
+        },
+        { label: 'Ouvrir', raccourci: 'F3', action: ouvrirFichier },
+        { label: 'Enregistrer', raccourci: 'F2', action: () => enregistrer(false), inactif: !ouvert },
+        { label: 'Enregistrer sous..', action: () => enregistrer(true), inactif: !ouvert },
+        { label: 'Envoyer', action: nd('Envoyer') },
+        { label: 'Recevoir', action: nd('Recevoir') },
+        { label: 'Fusionner', action: nd('Fusionner') },
+        { label: 'Importer traitements', action: nd('Importer traitements') },
+        { label: 'Imprimer', raccourci: 'Ctrl+P', action: () => window.print(), inactif: !ouvert },
+        { label: 'Param. imprimante', action: () => window.print() },
+        { label: 'Ouvrir ".csv horizontal"', action: nd('CSV horizontal') },
+        { label: 'Exporter Python', action: nd('Exporter Python') },
+        { label: 'Exporter Latex', action: nd('Exporter LaTeX') },
+      ],
+    },
+    {
+      titre: 'Edition',
+      items: [
+        { label: 'Annuler suppression', action: nd('Annuler suppression') },
+        { label: 'Couper', raccourci: 'Ctrl+X', action: () => document.execCommand('cut') },
+        { label: 'Copier', raccourci: 'Ctrl+C', action: () => document.execCommand('copy') },
+        { label: 'Coller', raccourci: 'Ctrl+V', action: nd('Coller') },
+        { label: 'Annuler', raccourci: 'Ctrl+Z', action: () => document.execCommand('undo') },
+        { label: 'Supprimer', raccourci: 'Ctrl+Suppr', action: nd('Supprimer') },
+        { sep: true },
+        { label: 'Coller page', action: nd('Coller page') },
+        { label: 'Coller document', action: nd('Coller document') },
+        { sep: true },
+        { label: "En-tête d'impression", action: nd("En-tête d'impression") },
+        { label: 'Récupération sauvegarde auto.', action: nd('Récupération sauvegarde auto.') },
+        { label: 'Réinitialisation', action: nd('Réinitialisation') },
+        { label: 'Recalculer', raccourci: 'F4', action: () => app.ws && (app.ws.recalcule(), app.version++) },
+      ],
+    },
+    {
+      titre: 'Fenêtre',
+      items: [
+        { label: 'Cascade', action: nd('Cascade') },
+        { label: 'mosaïque Vert.', action: nd('Mosaïque verticale') },
+        { label: 'mosaïque Horiz.', action: nd('Mosaïque horizontale') },
+        { label: 'Maximisé', action: () => {} },
+        { label: 'Disposition manuelle', action: nd('Disposition manuelle') },
+        { sep: true },
+        { label: 'Grandeurs', action: () => voir('grandeurs'), inactif: !ouvert },
+        { label: 'graphe Variables', raccourci: 'F5', action: () => voir('graphe'), inactif: !ouvert },
+        { label: 'Fourier', action: () => voir('fourier'), inactif: !ouvert },
+        { label: 'Statistique', action: () => voir('statistique'), inactif: !ouvert },
+        { label: 'graphe Paramètres', action: () => voir('grapheParam'), inactif: !ouvert },
+        { label: 'Graphe 3D', action: () => voir('graphe3D'), inactif: !ouvert },
+        { label: 'Acquisition', action: nd('Acquisition') },
+      ],
+    },
+    {
+      titre: 'Pages',
+      items: [
+        { label: 'Suivante', raccourci: 'F8', action: () => page(1), inactif: !ouvert },
+        { label: 'Précédente', raccourci: 'F7', action: () => page(-1), inactif: !ouvert },
+        {
+          label: 'Nouvelle',
+          sous: [
+            { label: 'Créer page vierge', action: nd('Créer page vierge') },
+            { label: 'Recopier page', action: nd('Recopier page') },
+            { label: 'Calculer page', action: nd('Calculer page') },
+            { label: 'Presse-papiers', action: nd('Page depuis le presse-papiers') },
+            { label: 'Distribuer', action: nd('Distribuer') },
+          ],
+        },
+        { label: 'Supprimer', action: nd('Supprimer la page') },
+        { label: 'Trier', action: nd('Trier les pages') },
+        { label: 'Rééchantillonner', action: nd('Rééchantillonner') },
+        { label: 'Sélectionner', action: nd('Sélectionner les pages') },
+        { label: 'Grouper', action: nd('Grouper les pages') },
+        { label: 'Grouper colonnes', action: nd('Grouper colonnes') },
+      ],
+    },
+    { titre: 'Options', items: [{ label: 'Options…', action: nd('Options') }] },
+    {
+      titre: 'Aide',
+      items: [
+        { label: 'Table des matières', action: nd('Aide en ligne') },
+        { label: 'Documentation pdf', action: nd('Documentation') },
+        { label: 'Doc. modélisation', action: nd('Documentation modélisation') },
+        { sep: true },
+        { label: 'Signaler un bug / Suggérer', action: nd('Signaler un bug (formulaire en préparation)') },
+        { label: 'à propos', action: () => (dialogueApropos = true) },
+      ],
+    },
+  ]);
+
+  function touches(e: KeyboardEvent) {
+    const k = e.key;
+    if (k === 'F2') {
+      e.preventDefault();
+      if (app.fenetre === 'grandeurs' && app.onglet === 'expressions') app.miseAJour();
+      else enregistrer(false);
+    } else if (k === 'F3') {
+      e.preventDefault();
+      ouvrirFichier();
+    } else if (k === 'F4') {
+      e.preventDefault();
+      app.ws?.recalcule();
+      app.version++;
+    } else if (k === 'F5') {
+      e.preventDefault();
+      voir('graphe');
+    } else if (k === 'F7') {
+      e.preventDefault();
+      page(-1);
+    } else if (k === 'F8') {
+      e.preventDefault();
+      page(1);
+    } else if (e.ctrlKey && (k === 's' || k === 'S')) {
+      e.preventDefault();
+      enregistrer(false);
+    } else if (e.ctrlKey && (k === 'o' || k === 'O')) {
+      e.preventDefault();
+      ouvrirFichier();
+    }
+  }
+
+  function quitterPage(e: BeforeUnloadEvent) {
+    if (app.modifie) e.preventDefault();
+  }
+
+  async function depose(e: DragEvent) {
+    e.preventDefault();
+    survolDepot = false;
+    const f = e.dataTransfer?.files?.[0];
+    if (f) await ouvrirFichierDepose(f);
+  }
+</script>
+
+<svelte:window onkeydown={touches} onbeforeunload={quitterPage} />
+
+<div
+  class="app"
+  class:depose={survolDepot}
+  role="application"
+  ondragover={(e) => {
+    e.preventDefault();
+    survolDepot = true;
+  }}
+  ondragleave={() => (survolDepot = false)}
+  ondrop={depose}
+>
+  <MenuBar {menus} />
+
+  <div class="toolbar">
+    <button class="tb-btn petit" title="Enregistrer (F2)" onclick={() => enregistrer(false)} disabled={!ouvert}>{@html ICONES.enregistrer}</button>
+    <button class="tb-btn petit" title="Ouvrir un fichier (F3)" onclick={ouvrirFichier}>{@html ICONES.ouvrir}</button>
+    <button class="tb-btn petit" title="Annuler" onclick={nd('Annuler')}>{@html ICONES.annuler}</button>
+    <button class="tb-btn" class:actif={ouvert && app.fenetre === 'grandeurs'} onclick={() => voir('grandeurs')} disabled={!ouvert}>{@html ICONES.grandeurs}Grandeurs</button>
+    <button class="tb-btn" class:actif={ouvert && app.fenetre === 'graphe'} onclick={() => voir('graphe')} disabled={!ouvert} title="Fenêtre graphique des variables (F5)">{@html ICONES.graphe}Graphe</button>
+    <button class="tb-btn" onclick={() => voir('fourier')} disabled={!ouvert} title="Fenêtre spectre de Fourier">{@html ICONES.fourier}Fourier</button>
+    <button class="tb-btn" onclick={() => voir('statistique')} disabled={!ouvert} title="Fenêtre statistique">{@html ICONES.statistique}Statistique</button>
+    <button class="tb-btn" onclick={() => voir('grapheEuler')} disabled={!ouvert}>{@html ICONES.euler}Graphe Euler</button>
+  </div>
+
+  {#if app.doc}
+    <div class="barre-page">
+      {#if app.doc.pages.length > 1}
+        <button class="tb-btn petit" title="Première page" onclick={() => page('debut')}>{@html ICONES.premiere}</button>
+        <button class="tb-btn petit" title="Page précédente F7" onclick={() => page(-1)}>{@html ICONES.precedente}</button>
+        <span class="num">{app.page + 1}/{app.doc.pages.length}</span>
+        <button class="tb-btn petit" title="Page suivante F8" onclick={() => page(1)}>{@html ICONES.suivante}</button>
+        <button class="tb-btn petit" title="Dernière page" onclick={() => page('fin')}>{@html ICONES.derniere}</button>
+      {/if}
+      <input
+        class="commentaire"
+        title="Commentaire de la page courante (modifiable)"
+        value={app.doc.pages[app.page]?.commentaire ?? ''}
+        oninput={(e) => {
+          app.doc!.pages[app.page].commentaire = (e.target as HTMLInputElement).value;
+          app.modifie = true;
+        }}
+      />
+    </div>
+  {/if}
+
+  <div class="mdi">
+    {#if !app.doc}
+      <div class="accueil">
+        <div class="carte">
+          <h1>Traitement de données expérimentales</h1>
+          <p>
+            Version web compatible avec les fichiers <b>.rw3</b> de Regressi. Rien à installer : tout est calculé sur cet
+            ordinateur, aucune donnée n'est envoyée.
+          </p>
+          <div class="actions">
+            <button onclick={ouvrirFichier}>Ouvrir un fichier… (F3)</button>
+            <button onclick={() => (dialogueClavier = true)}>Nouveau : saisie au clavier</button>
+          </div>
+          <p class="note">Vous pouvez aussi glisser-déposer un fichier .rw3 dans cette fenêtre.<br />Version de développement — non publiée.</p>
+        </div>
+      </div>
+    {:else if app.fenetre === 'grandeurs'}
+      <Grandeurs />
+    {:else if app.fenetre === 'graphe'}
+      <Graphe />
+    {/if}
+  </div>
+</div>
+
+{#if dialogueClavier}
+  <div class="voile" role="presentation">
+    <div class="dialogue" role="dialog" aria-label="Nouveau fichier clavier">
+      <div class="titre">Entrée des données au clavier</div>
+      <div class="corps">
+        <table>
+          <thead><tr><td>Symbole</td><td>Unité</td></tr></thead>
+          <tbody>
+            {#each lignesClavier as l}
+              <tr><td><input bind:value={l.nom} size="10" /></td><td><input bind:value={l.unite} size="10" /></td></tr>
+            {/each}
+          </tbody>
+        </table>
+        <button onclick={() => lignesClavier.push({ nom: '', unite: '' })}>+ grandeur</button>
+      </div>
+      <div class="pied">
+        <button onclick={nouveauClavier}>OK</button>
+        <button onclick={() => (dialogueClavier = false)}>Annuler</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+{#if dialogueApropos}
+  <div class="voile" role="presentation" onclick={() => (dialogueApropos = false)}>
+    <div class="dialogue" role="dialog" aria-label="À propos">
+      <div class="titre">À propos</div>
+      <div class="corps">
+        <div><b>Traitement de données – version web</b> (développement)</div>
+        <div>Fondée sur Regressi de Jean-Michel Millet (association Évariste) — regressi.fr</div>
+        <div>Contact : contactpointage@tmwebsites.fr</div>
+      </div>
+      <div class="pied"><button>OK</button></div>
+    </div>
+  </div>
+{/if}
+
+{#if app.message}
+  <div class="message" class:erreur={app.message.type === 'erreur'}>
+    {app.message.texte}
+    <button onclick={() => (app.message = null)}>OK</button>
+  </div>
+{/if}

@@ -128,6 +128,7 @@ export function compile(expression: string, ctx: CompileContext): Compiled {
   let aleatoire = false;
   const depend = new Set<number>();
 
+  const cur = (): string => cc;
   const csuivant = () => {
     cc = p < chars.length ? chars[p++] : '';
   };
@@ -173,7 +174,7 @@ export function compile(expression: string, ctx: CompileContext): Compiled {
       // opérateur logique entouré de $ (forme interne de Regressi)
       ident = '';
       csuivant();
-      while (cc !== '' && cc !== '$') {
+      while (cur() !== '' && cur() !== '$') {
         ident += cc;
         csuivant();
       }
@@ -202,7 +203,7 @@ export function compile(expression: string, ctx: CompileContext): Compiled {
     if (cc === 'e' || cc === 'E') {
       s += 'E';
       csuivant();
-      if (cc === '+' || cc === '-') {
+      if (cur() === '+' || cur() === '-') {
         s += cc;
         csuivant();
       }
@@ -219,13 +220,14 @@ export function compile(expression: string, ctx: CompileContext): Compiled {
   };
 
   const getOperateur = (): string => {
+    let op: string;
     if (ident.length === 1 && isMono(ident)) {
-      if (ident === '·' || ident === '•' || ident === '⋅') return '*';
-      return ident;
+      op = ident === '·' || ident === '•' || ident === '⋅' ? '*' : ident;
+    } else {
+      const u = ident.toUpperCase();
+      op = u === 'XOR' ? 'X' : u === 'AND' ? 'A' : u === 'OR' ? 'O' : u === 'MOD' ? 'M' : u === 'NAND' ? 'N' : '';
     }
-    const u = ident.toUpperCase();
-    const op = u === 'XOR' ? 'X' : u === 'AND' ? 'A' : u === 'OR' ? 'O' : u === 'MOD' ? 'M' : u === 'NAND' ? 'N' : '';
-    if ((op === '<' || op === '>' || op === '≤' || op === '≥') && !testEnCours) throw new CompileError(ER.xor, identPos);
+    if (['<', '>', '≤', '≥'].includes(op) && !testEnCours) throw new CompileError(ER.xor, identPos);
     return op;
   };
 
