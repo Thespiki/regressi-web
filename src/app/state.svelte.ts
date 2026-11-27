@@ -3,7 +3,7 @@
  */
 import { newDoc, newGrandeur, newPage, type Page, type RegressiDoc } from '../core/model';
 import {
-  ajouterPage, distribuerPages, grouperColonnes, grouperPages, pageDepuisColonnes, pageVierge, recopierPage, reechantillonnerPage, supprimerPage, trierPages,
+  ajouterPage, distribuerPages, fusionnerDocument, grouperColonnes, importerTraitements, grouperPages, pageDepuisColonnes, pageVierge, recopierPage, reechantillonnerPage, supprimerPage, trierPages,
 } from '../core/pages';
 import { colonnesPourDocument, documentDepuisTableau, lireTableau } from '../core/io/texte';
 import { Workspace } from '../core/calc/workspace';
@@ -238,6 +238,39 @@ class AppState {
     this.pagesModifiees(ajouterPage(this.doc, r));
     this.info(`Page ${this.page + 1} calculée : ${r.commentaire}`);
     return null;
+  }
+
+  /** Fichier > Fusionner : pages d'un autre fichier .rw3 (ou d'un tableau .txt/.csv) ajoutées à la suite */
+  fusionner(octets: Uint8Array, nom: string, texte: (b: Uint8Array) => string) {
+    if (!this.doc) return this.ouvrirOctets(octets, nom);
+    try {
+      this.doc.memoGrandeurs = this.memoTexte.split(/\r?\n/);
+      const autre = /\.(txt|csv|dat|tsv)$/i.test(nom) ? documentDepuisTableau(lireTableau(texte(octets))) : readRw3(octets).doc;
+      const debut = this.doc.pages.length;
+      const n = fusionnerDocument(this.doc, autre);
+      this.memoTexte = this.doc.memoGrandeurs.join('\n');
+      this.synchroniserApresVariables();
+      this.pagesModifiees(debut);
+      this.info(`${n} page(s) ajoutée(s) depuis ${nom}`);
+    } catch (e) {
+      this.info((e as Error).message, 'erreur');
+    }
+  }
+
+  /** Fichier > Importer traitements : expressions et modèle d'un autre fichier .rw3 */
+  importerTraitementsDe(octets: Uint8Array, nom: string) {
+    if (!this.doc) return this.ouvrirOctets(octets, nom);
+    try {
+      const { memo, modele } = importerTraitements(this.memoTexte.split(/\r?\n/), this.texteModele.split(/\r?\n/), readRw3(octets).doc);
+      this.memoTexte = memo.join('\n');
+      this.texteModele = modele.join('\n');
+      this.miseAJour();
+      this.fenetre = 'grandeurs';
+      this.onglet = 'expressions';
+      this.info(`Traitements importés depuis ${nom}`);
+    } catch (e) {
+      this.info((e as Error).message, 'erreur');
+    }
   }
 
   /** Pages > Nouvelle > Distribuer */

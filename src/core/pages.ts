@@ -204,3 +204,76 @@ export function reechantillonnerPage(p: Page, nouveau: number, unSurN = 0): void
   p.incertVar = null;
   p.nmes = kmax;
 }
+
+/** Nom défini par une ligne de mémo « x=… », « x[i]=… », « x'=… » (sinon null) */
+function nomDefini(ligne: string): string | null {
+  const l = ligne.trim();
+  if (l.startsWith("'")) return null;
+  const e = l.indexOf('=');
+  if (e <= 0) return null;
+  return l.slice(0, e).replace(/[[('"].*$/, '').trim() || null;
+}
+
+/**
+ * Fichier > Fusionner (AjouteFichier) : les pages d'un autre document sont ajoutées à la suite ;
+ * les variables et constantes expérimentales sont reconnues par leur nom (créées si absentes),
+ * les lignes du mémo qui définissent des grandeurs inconnues sont ajoutées. Renvoie le nombre de pages ajoutées.
+ */
+export function fusionnerDocument(doc: RegressiDoc, autre: RegressiDoc): number {
+  const connus = new Set([...doc.variables, ...doc.constantes].map((g) => g.nom));
+  for (const l of doc.memoGrandeurs) {
+    const n = nomDefini(l);
+    if (n) connus.add(n);
+  }
+  for (const v of variablesExp(autre)) {
+    if (!doc.variables.some((x) => x.nom === v.nom)) ajouterVariableExp(doc, v.nom, v.unite);
+  }
+  const exp = variablesExp(doc);
+  const expAutre = variablesExp(autre);
+  const consts = constantesExp(doc);
+  const constsAutre = constantesExp(autre);
+  const ajout = autre.memoGrandeurs.filter((l) => {
+    const n = nomDefini(l);
+    return n !== null && !connus.has(n);
+  });
+  if (ajout.length) doc.memoGrandeurs = [...doc.memoGrandeurs, "'Ajout", ...ajout];
+  let n = 0;
+  for (const p of autre.pages) {
+    const q = pageVierge(doc, doc.pages.length - 1);
+    q.nmes = p.nmes;
+    q.commentaire = p.commentaire;
+    q.valeurs = exp.map((v) => {
+      const k = expAutre.findIndex((x) => x.nom === v.nom);
+      return k >= 0 && p.valeurs[k] ? Float64Array.from(p.valeurs[k].subarray(0, p.nmes)) : new Float64Array(p.nmes).fill(NaN);
+    });
+    q.constValeurs = consts.map((c) => {
+      const k = constsAutre.findIndex((x) => x.nom === c.nom);
+      return k >= 0 ? (p.constValeurs[k] ?? NaN) : NaN;
+    });
+    doc.pages.push(q);
+    n++;
+  }
+  return n;
+}
+
+/**
+ * Fichier > Importer traitements (LitCalcul) : les lignes du mémo d'un autre fichier qui définissent
+ * des grandeurs encore inconnues sont ajoutées après « 'Ajout », et son modèle remplace le modèle courant.
+ */
+export function importerTraitements(memo: string[], modele: string[], autre: RegressiDoc): { memo: string[]; modele: string[] } {
+  const connus = new Set<string>();
+  for (const l of memo) {
+    const n = nomDefini(l);
+    if (n) connus.add(n);
+  }
+  const ajout = autre.memoGrandeurs.filter((l) => {
+    const n = nomDefini(l);
+    return n !== null && !connus.has(n);
+  });
+  const base = [...memo];
+  while (base.length && base[base.length - 1].trim() === '') base.pop();
+  return {
+    memo: ajout.length ? [...base, "'Ajout", ...ajout] : memo,
+    modele: autre.modelisation.some((l) => l.trim()) ? autre.modelisation : modele,
+  };
+}

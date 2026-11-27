@@ -10,7 +10,7 @@
   import Graphe3D from './windows/Graphe3D.svelte';
   import { app, type Fenetre } from './state.svelte';
   import { ICONES } from './icons';
-  import { ouvrirFichier, ouvrirFichierDepose, enregistrer, exporterTexte, nomAvecExtension } from './files';
+  import { ouvrirFichier, ouvrirFichierDepose, enregistrer, exporterTexte, nomAvecExtension, choisirFichier, envoyer, decoderTexte } from './files';
   import { exporterLatex, exporterPython, exporterTableur } from '../core/io/texte';
   import { pasDisponible } from './actions';
   import Rapport from './Rapport.svelte';
@@ -147,10 +147,10 @@
         { label: 'Ouvrir', raccourci: 'F3', action: () => ouvrirFichier() },
         { label: 'Enregistrer', raccourci: 'F2', action: () => enregistrer(false), inactif: !ouvert },
         { label: 'Enregistrer sous..', action: () => enregistrer(true), inactif: !ouvert },
-        { label: 'Envoyer', action: nd('Envoyer') },
-        { label: 'Recevoir', action: nd('Recevoir') },
-        { label: 'Fusionner', action: nd('Fusionner') },
-        { label: 'Importer traitements', action: nd('Importer traitements') },
+        { label: 'Envoyer', action: () => envoyer(), inactif: !ouvert },
+        { label: 'Recevoir', action: () => ouvrirFichier() },
+        { label: 'Fusionner', action: async () => { const f = await choisirFichier(); if (f) app.fusionner(f.octets, f.nom, decoderTexte); }, inactif: !ouvert },
+        { label: 'Importer traitements', action: async () => { const f = await choisirFichier('.rw3,.RW3'); if (f) app.importerTraitementsDe(f.octets, f.nom); }, inactif: !ouvert },
         { label: 'Imprimer', raccourci: 'Ctrl+P', action: () => window.print(), inactif: !ouvert },
         { label: 'Param. imprimante', action: () => window.print() },
         { label: 'Ouvrir ".csv horizontal"', action: () => ouvrirFichier(true) },

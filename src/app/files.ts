@@ -114,3 +114,44 @@ export async function exporterTexte(nom: string, texte: string, description: str
 
 /** Nom du fichier courant avec une autre extension */
 export const nomAvecExtension = (ext: string) => (app.nomFichier || 'sans nom').replace(/\.[^.]*$/, '') + ext;
+
+/** Choisit un fichier et renvoie ses octets (sans l'ouvrir comme document) */
+export function choisirFichier(accept = '.rw3,.RW3,.txt,.csv,.dat,.tsv'): Promise<{ nom: string; octets: Uint8Array } | null> {
+  return new Promise((resoudre) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = accept;
+    input.onchange = async () => {
+      const f = input.files?.[0];
+      resoudre(f ? { nom: f.name, octets: new Uint8Array(await f.arrayBuffer()) } : null);
+    };
+    input.addEventListener('cancel', () => resoudre(null));
+    input.click();
+  });
+}
+
+/**
+ * Fichier > Envoyer : partage du document (messagerie, ENT, Teams… selon l'appareil),
+ * sinon téléchargement du .rw3. Recevoir = ouvrir le fichier reçu.
+ */
+export async function envoyer() {
+  if (!app.doc) return;
+  const base = app.nomFichier || 'sans nom';
+  const nom = /\.rw3$/i.test(base) ? base : base.replace(/\.[^.]*$/, '') + '.rw3';
+  const fichier = new File([app.octetsAEnregistrer() as BlobPart], nom, { type: 'application/octet-stream' });
+  const n = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+  try {
+    if (n.canShare?.({ files: [fichier] })) {
+      await navigator.share({ files: [fichier], title: nom });
+      return;
+    }
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') return;
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(fichier);
+  a.download = nom;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  app.info(`${nom} téléchargé : joignez-le à un message ou déposez-le sur l'ENT`);
+}
