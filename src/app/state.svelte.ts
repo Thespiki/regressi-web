@@ -700,6 +700,26 @@ class AppState {
     this.fenetre = 'graphe';
   }
 
+  /** Mesures du pointage vidéo : page ajoutée si mêmes variables, sinon nouveau document */
+  recevoirDocument(nouveau: RegressiDoc, nom: string) {
+    const exp = this.doc ? this.doc.variables.filter((v) => v.genreC === 0) : [];
+    const noms = nouveau.variables.map((v) => v.nom);
+    const memes = !!this.doc && exp.length === noms.length && exp.every((v) => noms.includes(v.nom));
+    if (this.doc && memes) {
+      const src = nouveau.pages[0];
+      const cols = exp.map((v) => Array.from(src.valeurs[noms.indexOf(v.nom)]));
+      const p = pageDepuisColonnes(this.doc, this.page, cols);
+      if (src.incertVar?.length) p.incertVar = exp.map((v) => src.incertVar![noms.indexOf(v.nom)]);
+      this.pagesModifiees(ajouterPage(this.doc, p));
+      this.info(`Mesures ajoutées en page ${this.page + 1}`);
+    } else {
+      this.charger(nouveau, nom);
+      this.fileHandle = null;
+      this.modifie = true;
+    }
+    this.fenetre = 'graphe';
+  }
+
   info(texte: string, type: 'info' | 'erreur' = 'info') {
     this.message = { texte, type };
   }

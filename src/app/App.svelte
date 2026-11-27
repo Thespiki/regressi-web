@@ -22,6 +22,8 @@
   import { viderFile } from './rapport';
   import { CALCULS_PAGE, type CalculPageMode } from '../core/pagecalc';
   import Options from './Options.svelte';
+  import Pointage from './pointage/Pointage.svelte';
+  let pointage = $state(false);
   import { prefs, type Disposition } from './preferences.svelte';
 
   let dialogueClavier = $state(false);
@@ -185,7 +187,7 @@
             { label: 'Clavier', action: () => (dialogueClavier = true) },
             { label: 'Simulation', action: () => nouveauAcq('simulation') },
             { label: 'Presse-Papiers', action: () => coller('Nouveau document : collez le tableau de valeurs', (t) => app.nouveauDepuisTexte(t, 'presse-papiers.rw3')) },
-            { label: 'Video', action: nd('Vidéo (sera le module Pointage)') },
+            { label: 'Video', action: () => (pointage = true) },
             {
               label: 'Arduino/micro:bit',
               sous: [
@@ -417,6 +419,7 @@
           <div class="actions">
             <button onclick={() => ouvrirFichier()}>Ouvrir un fichier… (F3)</button>
             <button onclick={() => (dialogueClavier = true)}>Nouveau : saisie au clavier</button>
+            <button onclick={() => (pointage = true)}>Pointage vidéo</button>
           </div>
           <p class="note">Vous pouvez aussi glisser-déposer un fichier .rw3, .txt ou .csv dans cette fenêtre, ou coller un tableau (Edition > Coller document).<br />Version de développement — non publiée.</p>
         </div>
@@ -545,6 +548,9 @@
 
 {#if dialogueOptions}
   <Options fermer={() => (dialogueOptions = false)} />
+{/if}
+{#if pointage}
+  <Pointage fermer={() => (pointage = false)} />
 {/if}
 
 {#if dialogueEntete}

@@ -198,6 +198,13 @@
     return () => ro.disconnect();
   });
 
+  /** Option ORTHO de la section GRAPHE VAR (fichiers issus du pointage vidéo) */
+  function orthonorme(): boolean {
+    if (residus || ctx.parametres) return false;
+    const s = ctx.ws?.doc.fenetres.find((f) => f.name.startsWith('GRAPHE VAR'));
+    return (s?.subs.find((x) => x.name === 'ORTHO')?.lines[0] ?? '0').trim() === '1';
+  }
+
   $effect(() => {
     const c = donnees;
     const g = glisse;
@@ -215,8 +222,20 @@
       const [ymin, ymax] = bornesAuto(c.courbes.map((k) => k.y), true);
       b = { xmin, xmax, ymin, ymax };
     }
-    bornesCourantes = b;
     repere = dessiner(ctx, w, h, { nomX: c.nomX, nomY: c.nomY, ...b }, [...c.courbes, ...c.modeles]);
+    // Repère orthonormé (option ORTHO, données de pointage vidéo) : même échelle sur les deux axes
+    if (!vue && orthonorme()) {
+      const r0 = repere;
+      const kx = (b.xmax - b.xmin) / (r0.droite - r0.gauche), ky = (b.ymax - b.ymin) / (r0.bas - r0.haut);
+      const k = Math.max(kx, ky);
+      if (Number.isFinite(k) && k > 0) {
+        const cx = (b.xmin + b.xmax) / 2, cy = (b.ymin + b.ymax) / 2;
+        const dx = (k * (r0.droite - r0.gauche)) / 2, dy = (k * (r0.bas - r0.haut)) / 2;
+        b = { xmin: cx - dx, xmax: cx + dx, ymin: cy - dy, ymax: cy + dy };
+        repere = dessiner(ctx, w, h, { nomX: c.nomX, nomY: c.nomY, ...b }, [...c.courbes, ...c.modeles]);
+      }
+    }
+    bornesCourantes = b;
     const r = repere;
     // Bornes de la modélisation : traits pointillés et triangles (déplaçables)
     const X = c.courbes[0]?.x;
