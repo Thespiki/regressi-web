@@ -46,3 +46,32 @@ describe.skipIf(!AVEC_EXEMPLES)('les 39 exemples de Regressi', () => {
   expect(listExamples().length).toBeGreaterThanOrEqual(39);
  });
 });
+
+describe.skipIf(!AVEC_EXEMPLES)('résultats relevés dans Regressi 64 bits', () => {
+  const ajuster = (nom: string) => {
+    const ws = new Workspace(readRw3(listExamples().find((x) => x.name === nom)!.bytes).doc);
+    const m = new Modelisation(ws);
+    m.compiler();
+    return m.lancer(0, true).lignes.map((l) => l.texte);
+  };
+  it('Magnum : v0=(134,20 ±0,36)mm/s et a0=(2,2130 ±0,0024)m/s² à 95 %', () => {
+    const l = ajuster('Magnum.rw3');
+    expect(l).toContain('v0=(134,20 ±0,18)mm/s');
+    expect(l).toContain('a0=(2,2130 ±0,0012)m/s²');
+  });
+  it("Modele-equa-diff : V'0=(776,8 ±2,9)V/s, L=(65,6678 ±0,0097)mH, C=(1,00330 ±0,00015)µF à 95 %", () => {
+    const l = ajuster('Modele-equa-diff.rw3');
+    expect(l).toContain("V'0=(776,8 ±1,5)V/s");
+    const L = l.find((x) => x.startsWith('L='))!;
+    expect(L).toMatch(/^L=\(65,667\d ±0,0049\)mH$/);
+    expect(l.find((x) => x.startsWith('C='))).toMatch(/^C=\(1,0033\d\d ±0,000076\)µF$/);
+  });
+  it('unités des paramètres : T en s, φ en rad, ω en rad.s⁻¹ (PenduleTorsion, parabole)', () => {
+    const l = ajuster('PenduleTorsion.rw3');
+    expect(l).toContain('a=(-284 ±127)µV');
+    expect(l.some((x) => /^T=\(3,036\d ±0,0068\)s$/.test(x))).toBe(true);
+    expect(l.some((x) => x.startsWith('φ=') && x.endsWith('rad'))).toBe(true);
+    const q = ajuster('parabole.rw3');
+    expect(q.some((x) => x.startsWith('ω=(12,515') && x.endsWith('rad.s⁻¹'))).toBe(true);
+  });
+});

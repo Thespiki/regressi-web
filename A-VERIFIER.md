@@ -1,28 +1,49 @@
-# Points à vérifier avec le Regressi d'origine
+# Comparaison avec le Regressi d'origine
 
-Le portage reproduit les algorithmes de Regressi lus dans ses sources. Les écarts ci-dessous
-n'ont pas pu être tranchés sans faire tourner le programme d'origine sur les mêmes fichiers.
+Le portage reproduit les algorithmes de Regressi lus dans ses sources. Les résultats ci-dessous
+ont été relevés dans Regressi 64 bits (le 27/11/2026) et sont figés dans `tests/exemples.test.ts`.
 
-## Modélisation
+## Vérifié et conforme
 
-- **Magnum.rw3** (deux modèles, OM et v, qui partagent les paramètres v0 et a0) :
-  - les valeurs des paramètres diffèrent légèrement (v0 = 0,13420 ici, contre 0,13436 dans le fichier) ;
-  - les incertitudes sont environ 4 à 5 fois plus petites que celles du fichier.
-- **Modele-equa-diff.rw3** (modèle à équation différentielle) : les incertitudes sont environ
-  3 fois plus petites que le STDEV enregistré dans le fichier.
-- Pour les modèles algébriques, les incertitudes concordent avec les fichiers (qui stockent,
-  selon le fichier, l'écart type ou sa valeur doublée).
+- **Magnum.rw3** : mêmes valeurs, mêmes écarts-types et mêmes incertitudes.
+  - Regressi affichait l'intervalle de confiance à 95 % (± 0,36 mm/s), la version web
+    l'incertitude-type (± 0,18 mm/s), qui en est la moitié.
+  - C'est l'option « incertitude-type / 95 % » de la modélisation. Le réglage par défaut de
+    Regressi (`AffIncertParam = iType`) est celui de la version web ; le Regressi de ce PC était
+    réglé sur 95 %.
+- **Modele-equa-diff.rw3** : V'0 = 776,8 V/s, L = 65,667 mH et C = 1,00331 µF, avec les mêmes
+  incertitudes.
+  - Corrigé : le nombre de sous-pas de Runge-Kutta suit la taille des tableaux de Regressi
+    (2048), et non 1024.
+- **PenduleTorsion.rw3** : mêmes valeurs, incertitudes et unités (µV, mV, s, rad).
+- **Unités déduites des paramètres**, nommées comme dans Regressi :
+  - H, F, N, J… sont reconnues d'après leurs dimensions ;
+  - un argument de sin, cos ou tan est un angle (ω en rad.s⁻¹, φ en rad) ;
+  - le préfixe s'applique aux unités composées déduites (mm/s).
+
+## Écarts restants
+
+- **Phase des sinusoïdes** (PenduleTorsion) :
+  - Regressi affiche φ = −3,624 rad, la version web 2,660 rad, soit le même angle à 2π près.
+  - Les sources de Regressi ramènent la phase dans ]−π ; π] (SetSinusoide puis Atan2), mais le
+    programme ne l'a pas fait sur ce fichier. Je n'ai pas trouvé pourquoi.
+- **parabole.rw3** :
+  - Regressi affiche les incertitudes des paramètres sous la forme « ?? » ;
+  - la version web les calcule (± 2,7 mm, ± 0,052 rad.s⁻¹, ± 24 mrad) ;
+  - valeurs et écarts-types identiques.
+- **y'' = −ω²·y** : l'unité déduite de ω est s⁻¹, que la table d'unités de Regressi nomme Hz ;
+  non vérifié dans le programme.
 
 ## Fonctions
 
 - **harm(x, n, m)** sur un signal qui ne contient qu'une période (harmonique.rw3) : à comparer
   point par point.
-- **moyF / sommeF** : le spectre utilisé est celui de la fenêtre rectangulaire, sans
-  complément par des zéros. Regressi prend le spectre de sa fenêtre Fourier, avec les options
-  choisies par l'utilisateur ; les résultats peuvent donc différer si ces options ont été changées.
+- **moyF / sommeF** : le spectre utilisé est celui de la fenêtre rectangulaire, sans complément
+  par des zéros. Regressi prend le spectre de sa fenêtre Fourier, avec les options choisies par
+  l'utilisateur.
 - **peigne(t, Δt)** : Regressi ne l'accepte qu'en mode simulation ; la version web l'accepte
   partout, avec une tolérance d'un demi-pas de la première variable.
-- **page(n)** : n'existe que dans le calcul entre pages, qui n'est pas encore porté ; un message le signale.
+- **page(n)** : n'existe que dans le calcul entre pages (« Calculer page »), pas encore porté.
 - **python(…) / pyparam(…)** : non disponibles, le navigateur ne dispose pas de Python.
 
 ## Affichage

@@ -44,15 +44,18 @@ function puissDix(nom: string, p: number): string {
 }
 
 /** Tunite.NomAff : unité affichée pour une valeur multipliée par 10^-p. */
-export function nomAff(unite: string, p: number): string {
+export function nomAff(unite: string, p: number, compose = false): string {
   if (p === 0) return unite;
   let nom = unite;
   if (nom === '') return puissDix('', p).trim();
   if (nom.startsWith('1/')) return puissDix(nom.slice(1), p);
-  const simple = /^[A-Za-zµμΩ°]+$/.test(nom);
-  if (!simple) return puissDix(nom, p);
-  if (!UNITES_DE_BASE.has(nom) && nom.length > 1 && nom[0] in VALEUR_PREFIXE && UNITES_DE_BASE.has(nom.slice(1))) {
-    p += VALEUR_PREFIXE[nom[0]];
+  // unité composée (m/s…) : puissance de dix, sauf pour une unité déduite par Regressi (paramètre),
+  // dont le premier symbole reçoit le préfixe (mm/s)
+  if (!compose && !/^[A-Za-zµμΩ°]+$/.test(nom)) return puissDix(nom, p);
+  const premier = /^[A-Za-zµμΩ°]+/.exec(nom)?.[0] ?? '';
+  if (premier === '') return puissDix(nom, p);
+  if (!UNITES_DE_BASE.has(premier) && premier.length > 1 && premier[0] in VALEUR_PREFIXE && UNITES_DE_BASE.has(premier.slice(1))) {
+    p += VALEUR_PREFIXE[premier[0]];
     nom = nom.slice(1);
   }
   if (p === 0) return nom;
@@ -106,6 +109,7 @@ const CARAC_CORRIGE: Record<string, string> = { '0': '0', '1': '2', '2': '3', '3
  */
 export function paramEtPrecision(
   nom: string, valeur: number, incert: number, unite: string, uniteConnue: boolean, precOK: boolean, cs: ChiffresSignif = 'eduscol',
+  uniteDeduite = false,
 ): string {
   const coeffCS = cs === 'eduscol' ? 1.005 : 1.052;
   let unChiffre = true;
@@ -152,7 +156,7 @@ export function paramEtPrecision(
   } else t += ' ??';
   let s = '(' + t + ')';
   if (uniteConnue) {
-    s += nomAff(unite, expIng);
+    s += nomAff(unite, expIng, uniteDeduite);
   } else {
     if (expIng !== 0) s += '10' + puissToStr(expIng);
     s += ' S.I.';

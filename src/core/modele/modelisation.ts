@@ -9,7 +9,8 @@ import { isLigneComment, normaliserNom, type GrandeurRT, type PageData, type Wor
 import { ajuster, type ModeleNumerique, type OptionsAjustement, type ResultatAjustement } from './ajustement';
 import { chainePrec, formatNomEtUnite, paramEtPrecision, PRECISION_MAX_PARAM, type ChiffresSignif } from './affichage';
 import { pStudent, pValueWald } from './student';
-import { deduireUnites, ecrireUnite, egales, lireUnite, produit, type Unite } from './unites';
+import { nmesMax } from '../fourier/fft';
+import { deduireUnites, egales, lireUnite, nommerUnite, produit, type Unite } from './unites';
 
 export interface ModeleCompile {
   ligne: number;
@@ -278,6 +279,7 @@ export class Modelisation {
 
   private deduireUnitesParametres() {
     const connues = new Map<number, Unite>();
+    const angle = this.ws.angle.degres ? '°' : 'rad';
     for (const g of this.ws.grandeurs) {
       if (g.kind === 'parametre') continue;
       // une grandeur calculée sans unité indiquée a une unité inconnue (pas forcément sans dimension)
@@ -299,15 +301,15 @@ export class Modelisation {
             inconnus.delete(g.id);
           }
         }
-        deduireUnites(m.ast, uy && ux ? produit(uy, ux, -m.ordre) : undefined, connues, inconnus);
-      } else deduireUnites(m.ast, uy, connues, inconnus);
+        deduireUnites(m.ast, uy && ux ? produit(uy, ux, -m.ordre) : undefined, connues, inconnus, angle);
+      } else deduireUnites(m.ast, uy, connues, inconnus, angle);
     }
     this.unitesDeduites.clear();
     for (const p of this.parametres) {
       const u = connues.get(p.id);
       if (u) {
         this.unitesDeduites.add(p.id);
-        p.unite = ecrireUnite(u);
+        p.unite = nommerUnite(u);
         this.doc.parametres[p.indexDoc].unite = p.unite;
       }
     }
@@ -482,7 +484,7 @@ export class Modelisation {
   /**
    * Solution d'une équation différentielle entre les bornes du modèle (NaN ailleurs).
    * Port de EquationDiff1 / EquationDiff2 (systdiff.pas) : Runge-Kutta d'ordre 4 partant du début,
-   * un pas par intervalle à l'ordre 1, jusqu'à 10 sous-pas à l'ordre 2 ; les autres variables
+   * un pas par intervalle à l'ordre 1, jusqu'à 10 sous-pas à l'ordre 2 (NmesMax / nombre d'intervalles) ; les autres variables
    * de l'équation prennent la valeur du point de mesure le plus proche (SetTemps).
    */
   solutionDiff(m: ModeleCompile, p: number, params?: ArrayLike<number>): Float64Array {
@@ -538,9 +540,10 @@ export class Modelisation {
       }
       return out;
     }
-    // ordre 2 : sous-pas (GetNbre avec NmesMax = 1024)
+    // ordre 2 : sous-pas (GetNbre avec NmesMax, taille des tableaux : 2048 au moins, puissance de 2)
     const nbre = f - d;
-    const pas = Math.min(10, Math.max(1, Math.floor(1024 / nbre)));
+    const tailleMax = nmesMax(Math.max(0, ...this.ws.pages.map((x) => x.nmes)));
+    const pas = Math.min(10, Math.max(1, Math.floor(tailleMax / nbre)));
     const total = nbre * pas;
     const X = new Float64Array(total + 1);
     for (let i = d; i < f; i++) {
@@ -745,7 +748,7 @@ export class Modelisation {
       const ligneParam = (k: number, type: boolean) => {
         const g = ps[k];
         const u = type ? r.incert[k] : r.incert95[k];
-        return paramEtPrecision(g.nom, r.params[k], u, g.unite, g.unite !== '' || this.unitesDeduites.has(g.id), true, o.chiffresSignif);
+        return paramEtPrecision(g.nom, r.params[k], u, g.unite, g.unite !== '' || this.unitesDeduites.has(g.id), true, o.chiffresSignif, this.unitesDeduites.has(g.id));
       };
       if (o.incertitude !== 'type') {
         couleur = 'noir';

@@ -108,7 +108,8 @@ describe('modélisation par équation différentielle', () => {
     const mod = new Modelisation(new Workspace(doc));
     expect(mod.compiler(['y"(t)=-ω^2*y'])).toBe(true);
     expect(mod.parametres.map((p) => p.nom)).toEqual(["y'0", 'ω']);
-    expect(mod.parametres.map((p) => p.unite)).toEqual(['V/s', '1/s']);
+    // Regressi nomme l'unité déduite d'après ses dimensions (UniteConnue : Hz avant s)
+    expect(mod.parametres.map((p) => p.unite)).toEqual(['V/s', 'Hz']);
     mod.setValeurParam(0, mod.parametres[0], 0);
     mod.setValeurParam(0, mod.parametres[1], 1.8);
     const c = mod.lancer(0, true);

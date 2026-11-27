@@ -86,6 +86,48 @@ export function ecrireUnite(u: Unite): string {
   return (num.length ? f(num) : '1') + '/' + f(den, -1);
 }
 
+/** Dimensions SI (m, kg, s, A, K, mol, cd) des unités sans préfixe */
+type Dim = [number, number, number, number, number, number, number];
+const DIMENSIONS: Record<string, Dim> = {
+  m: [1, 0, 0, 0, 0, 0, 0], kg: [0, 1, 0, 0, 0, 0, 0], s: [0, 0, 1, 0, 0, 0, 0], A: [0, 0, 0, 1, 0, 0, 0],
+  K: [0, 0, 0, 0, 1, 0, 0], mol: [0, 0, 0, 0, 0, 1, 0], cd: [0, 0, 0, 0, 0, 0, 1],
+  H: [2, 1, -2, -2, 0, 0, 0], F: [-2, -1, 4, 2, 0, 0, 0], N: [1, 1, -2, 0, 0, 0, 0], Ω: [2, 1, -3, -2, 0, 0, 0],
+  S: [-2, -1, 3, 2, 0, 0, 0], T: [0, 1, -2, -1, 0, 0, 0], V: [2, 1, -3, -1, 0, 0, 0], Hz: [0, 0, -1, 0, 0, 0, 0],
+  Pa: [-1, 1, -2, 0, 0, 0, 0], J: [2, 1, -2, 0, 0, 0, 0], W: [2, 1, -3, 0, 0, 0, 0], C: [0, 0, 1, 1, 0, 0, 0],
+  Wb: [2, 1, -2, -1, 0, 0, 0],
+};
+/** Unités nommées, dans l'ordre de UniteConnue (uniteker.pas) : la première qui a les mêmes dimensions l'emporte */
+const NOMMEES: [string, Dim][] = [
+  ['m', DIMENSIONS.m], ['A', DIMENSIONS.A], ['K', DIMENSIONS.K], ['mol', DIMENSIONS.mol], ['cd', DIMENSIONS.cd],
+  ['H', DIMENSIONS.H], ['F', DIMENSIONS.F], ['N', DIMENSIONS.N], ['Ω', DIMENSIONS.Ω], ['S', DIMENSIONS.S],
+  ['T', DIMENSIONS.T], ['V', DIMENSIONS.V], ['Hz', DIMENSIONS.Hz], ['s', DIMENSIONS.s], ['Pa', DIMENSIONS.Pa],
+  ['J', DIMENSIONS.J], ['W', DIMENSIONS.W], ['C', DIMENSIONS.C], ['Wb', DIMENSIONS.Wb],
+  ['N/m', [0, 1, -2, 0, 0, 0, 0]], ['J/K', [2, 1, -2, 0, -1, 0, 0]], ['V/m', [1, 1, -3, -1, 0, 0, 0]],
+  ['S/m', [-3, -1, 3, 2, 0, 0, 0]], ['Ωm', [3, 1, -3, -2, 0, 0, 0]], ['A/m', [-1, 0, 0, 1, 0, 0, 0]],
+];
+
+/**
+ * Unité déduite écrite comme Regressi (Tunite.NomAff) : si ses dimensions sont celles d'une unité
+ * nommée (H, F, N, J…), ce nom ; sinon le produit des symboles (ecrireUnite).
+ */
+export function nommerUnite(u: Unite): string {
+  // unité avec un angle : rad.s⁻¹, comme Regressi
+  if (u.has('rad') || u.has('°')) {
+    return [...u].filter(([, e]) => e !== 0).map(([k, e]) => k + (e === 1 ? '' : String(e).replace(/./g, (c) => VERS_SUP[c] ?? c))).join('.');
+  }
+  if (u.size === 0 || (u.size === 1 && [...u.values()][0] === 1)) return ecrireUnite(u);
+  const dim: Dim = [0, 0, 0, 0, 0, 0, 0];
+  for (const [sym, e] of u) {
+    const d = DIMENSIONS[sym];
+    if (!d) return ecrireUnite(u); // symbole préfixé ou non SI : on garde l'écriture
+    for (let k = 0; k < 7; k++) dim[k] += d[k] * e;
+  }
+  const trouvee = NOMMEES.find(([, d]) => d.every((x, k) => x === dim[k]));
+  return trouvee ? trouvee[0] : ecrireUnite(u);
+}
+
+const TRIGO = new Set(['SIN', 'COS', 'TAN']);
+
 const SANS_DIMENSION = new Set([
   'EXP', 'LN', 'LOG', 'SIN', 'COS', 'TAN', 'ASIN', 'ACOS', 'ATAN', 'CH', 'SH', 'TH', 'ACH', 'ASH', 'ATH', 'ERF', 'SINC', 'GAMMA', 'FACT',
 ]);
@@ -95,10 +137,15 @@ const SANS_DIMENSION = new Set([
  * @param connues unités des grandeurs (par id de symbole) ; enrichi des paramètres trouvés
  * @param inconnus ids des paramètres dont l'unité est à trouver
  */
-export function deduireUnites(expr: Node, attendue: Unite | undefined, connues: Map<number, Unite>, inconnus: Set<number>): void {
+export function deduireUnites(
+  expr: Node, attendue: Unite | undefined, connues: Map<number, Unite>, inconnus: Set<number>, angle: 'rad' | '°' = 'rad',
+): void {
+  // argument de sin, cos, tan : un angle (Regressi affiche ω en rad.s⁻¹ et φ en rad) ; π y compte en radians
+  const ANGLE: Unite = new Map([[angle, 1]]);
+  let dansTrigo = 0;
   const unite = (n: Node): Unite | undefined => {
     switch (n.k) {
-      case 'num': return new Map();
+      case 'num': return dansTrigo > 0 && angle === 'rad' && n.v === Math.PI ? new Map(ANGLE) : new Map();
       case 'sym': return connues.get(n.s.id);
       case 'op': {
         const a = unite(n.l), b = unite(n.r);
@@ -155,6 +202,7 @@ export function deduireUnites(expr: Node, attendue: Unite | undefined, connues: 
         else if (n.name === 'SQRT') fixer(n.a, puissance(u, 2));
         else if (n.name === 'INV') fixer(n.a, puissance(u, -1));
         else if (n.name === 'ABS' || n.name === 'OPP') fixer(n.a, u);
+        else if (TRIGO.has(n.name)) fixerAngle(n.a);
         else if (SANS_DIMENSION.has(n.name)) fixer(n.a, new Map());
         return;
       case 'if':
@@ -164,9 +212,18 @@ export function deduireUnites(expr: Node, attendue: Unite | undefined, connues: 
     }
   };
   // Arguments des fonctions transcendantes : sans dimension, quel que soit le contexte
+  const fixerAngle = (n: Node) => {
+    dansTrigo++;
+    try {
+      fixer(n, ANGLE);
+    } finally {
+      dansTrigo--;
+    }
+  };
   const parcourir = (n: Node) => {
     if (n.k === 'fn') {
-      if (SANS_DIMENSION.has(n.name)) fixer(n.a, new Map());
+      if (TRIGO.has(n.name)) fixerAngle(n.a);
+      else if (SANS_DIMENSION.has(n.name)) fixer(n.a, new Map());
       parcourir(n.a);
     } else if (n.k === 'op') {
       parcourir(n.l);
