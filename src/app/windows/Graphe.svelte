@@ -2,15 +2,17 @@
   /** Fenêtre « Graphe » des variables (graphvar.pas). */
   import { app } from '../state.svelte';
   import { ICONES } from '../icons';
-  import { pasDisponible } from '../actions';
   import { bornesAuto, couleurDelphi, dessiner, type Courbe, type Repere } from '../graph/plot';
   import { lireConfigGraphe } from '../graph/config';
   import { formatNombre, lireNombre } from '../format';
   import { interpole, penteLocale, pointProche, unitePente } from '../graph/outils';
   import ModelePanel from './ModelePanel.svelte';
-  import { ctxVariables, type ContexteGraphe } from '../contexte.svelte';
+  import { ctxSecond, ctxVariables, type ContexteGraphe } from '../contexte.svelte';
+  import Graphe from './Graphe.svelte';
 
-  let { ctx = ctxVariables }: { ctx?: ContexteGraphe } = $props();
+  /** secondaire : second graphe ou graphe des résidus, sans volet de modélisation */
+  let { ctx = ctxVariables, secondaire = false, residus = false }: { ctx?: ContexteGraphe; secondaire?: boolean; residus?: boolean } = $props();
+  let menuGraphes = $state(false);
 
   let canvas: HTMLCanvasElement | undefined = $state();
   let zone: HTMLDivElement | undefined = $state();
@@ -22,6 +24,8 @@
   let glisse = $state<{ m: number; cote: 'debut' | 'fin'; px: number } | null>(null);
 
   const COULEURS_MODELE = ['#0000ff', '#ff0000', '#008000', '#800080', '#808000', '#008080'];
+  /** CouleurPages (regutil.pas) : clGray, clBlue, clRed, clOlive, clNavy, clPurple, clTeal, clBlack, clMaroon, clFuchsia, clBlue, clGray, clAqua, clTeal */
+  const COULEURS_PAGES = ['#808080', '#0000ff', '#ff0000', '#808000', '#000080', '#800080', '#008080', '#000000', '#800000', '#ff00ff', '#0000ff', '#808080', '#00ffff', '#008080'];
 
   // ---- Outils (menu « Outils » de graphvar.dfm) et échelle ----
   type Outil = 'standard' | 'texte' | 'ligne' | 'gomme' | 'reticule' | 'donnees' | 'modele' | 'tangente' | 'loupe';
@@ -75,6 +79,22 @@
     const ws = ctx.ws;
     const vide = { courbes: [], modeles: [], bornes: [], nomX: '', nomY: '' };
     if (!ws) return vide;
+    if (residus) {
+      const mod = ctx.modele;
+      const m = mod?.definie ? mod.modeles[0] : undefined;
+      const d = ws.pages[ctx.page];
+      const gx = m && ws.byName(m.x.nom), gy = m && ws.byName(m.y.nom);
+      const x = gx && d?.vars.get(gx.id), y = gy && d?.vars.get(gy.id);
+      if (!m || !mod || !x || !y) return { ...vide, nomY: 'résidus' };
+      const [d0, f0] = mod.bornes(ctx.page, 0);
+      const r = new Float64Array(d.nmes).fill(NaN);
+      for (let i = d0; i <= f0; i++) r[i] = y[i] - mod.evaluer(m, ctx.page, i);
+      const u = gx!.unite ? `${m.x.nom}/${gx!.unite}` : m.x.nom;
+      return {
+        courbes: [{ x, y: r, couleur: '#000080', points: true, ligne: false, nomY: 'résidus' }],
+        modeles: [], bornes: [], nomX: u, nomY: `${m.y.nom}−modèle${gy!.unite ? '/' + gy!.unite : ''}`,
+      };
+    }
     const page = ctx.page;
     const nomX = ctx.axeX;
     const nomsY = ctx.axesY;
@@ -85,35 +105,48 @@
     const bornes: Borne[] = [];
     const d = ws.pages[page];
     const x = gx && d ? d.vars.get(gx.id) : undefined;
+    // Superposition des pages actives (option « Superposer les pages » : une couleur par page)
+    const superpose = !ctx.parametres && ctx.superposePages && ws.pages.length > 1;
+    const pagesTracees = superpose ? ws.doc.pages.map((p, k) => (p.active || k === page ? k : -1)).filter((k) => k >= 0) : [page];
     if (x) {
-      nomsY.forEach((ny, k) => {
-        const gy = ws.byName(ny);
-        const y = gy ? d!.vars.get(gy.id) : undefined;
-        if (!y) return;
-        const c = cfg.find((c) => c.y === ny);
-        const couleursInit = ['#000', '#00f', '#f00', '#800080', '#008000', '#000080'];
-        out.push({
-          x, y, nomY: ny,
-          ux: ctx.afficheIncert ? ws.colonneIncertitude(page, gx!) : undefined,
-          uy: ctx.afficheIncert && gy ? ws.colonneIncertitude(page, gy) : undefined,
-          couleur: c ? couleurDelphi(c.couleur) : couleursInit[k % couleursInit.length],
-          points: c ? (c.trace & 1) !== 0 || c.trace === 0 : true,
-          ligne: c ? c.ligne || (c.trace & 2) !== 0 : false,
+      for (const pg of pagesTracees) {
+        const dp = ws.pages[pg];
+        const xp = dp?.vars.get(gx!.id);
+        if (!xp) continue;
+        nomsY.forEach((ny, k) => {
+          const gy = ws.byName(ny);
+          const y = gy ? dp.vars.get(gy.id) : undefined;
+          if (!y) return;
+          const c = cfg.find((c) => c.y === ny);
+          const couleursInit = ['#000', '#00f', '#f00', '#800080', '#008000', '#000080'];
+          out.push({
+            x: xp, y, nomY: ny,
+            ux: ctx.afficheIncert ? ws.colonneIncertitude(pg, gx!) : undefined,
+            uy: ctx.afficheIncert && gy ? ws.colonneIncertitude(pg, gy) : undefined,
+            couleur: superpose && nomsY.length === 1 ? COULEURS_PAGES[(pg + 1) % COULEURS_PAGES.length] : c ? couleurDelphi(c.couleur) : couleursInit[k % couleursInit.length],
+            points: c ? (c.trace & 1) !== 0 || c.trace === 0 : true,
+            ligne: c ? c.ligne || (c.trace & 2) !== 0 : false,
+          });
         });
-      });
+      }
       // Courbes des modèles
       const mod = ctx.modele;
       if (mod?.definie && ctx.voletModele) {
         const tous = [...mod.modeles.map((m) => ({ m, sup: false })), ...mod.superposes.map((m) => ({ m, sup: true }))];
+        for (const pg of pagesTracees) {
+        const d = ws.pages[pg];
+        const x = d?.vars.get(gx!.id);
+        if (!x) continue;
+        const page = pg;
         tous.forEach(({ m, sup }, k) => {
           if (!nomsY.includes(m.y.nom)) return;
           const mi = sup ? -1 : mod.modeles.indexOf(m);
           let d0 = 0, f0 = d!.nmes - 1;
           if (mi >= 0) {
             [d0, f0] = mod.bornes(page, mi);
-            bornes.push({ m: mi, debut: d0, fin: f0 });
+            if (page === ctx.page) bornes.push({ m: mi, debut: d0, fin: f0 });
           }
-          const couleur = COULEURS_MODELE[k % COULEURS_MODELE.length];
+          const couleur = superpose ? COULEURS_PAGES[(pg + 1) % COULEURS_PAGES.length] : COULEURS_MODELE[k % COULEURS_MODELE.length];
           // équation différentielle : solution connue aux points de mesure seulement
           if (m.x.nom === nomX && m.ordre === 0) {
             let xmin = Infinity, xmax = -Infinity;
@@ -132,6 +165,7 @@
             modeles.push({ x, y: ys, couleur, points: false, ligne: true, nomY: m.y.nom });
           }
         });
+        }
       }
     }
     const etiquette = (nom: string) => {
@@ -139,6 +173,17 @@
       return g?.unite ? `${nom}/${g.unite}` : nom;
     };
     return { courbes: out, modeles, bornes, nomX: etiquette(nomX), nomY: nomsY.map(etiquette).join(' ; ') };
+  });
+
+  /** Identification des pages superposées (IdentifierPages) */
+  const legendePages = $derived.by(() => {
+    ctx.version;
+    const ws = ctx.ws;
+    if (residus || ctx.parametres || !app.identifierPages || !ctx.superposePages || !ws || ws.pages.length < 2 || ctx.axesY.length !== 1) return [];
+    return ws.doc.pages
+      .map((p, k) => ({ p, k }))
+      .filter(({ p, k }) => p.active || k === ctx.page)
+      .map(({ p, k }) => ({ couleur: COULEURS_PAGES[(k + 1) % COULEURS_PAGES.length], texte: `Page ${k + 1}${p.commentaire ? ' : ' + p.commentaire : ''}` }));
   });
 
   $effect(() => {
@@ -558,9 +603,10 @@
 
 <div class="fenetre">
   <div class="graphe-corps">
-    {#if ctx.voletModele}
+    {#if ctx.voletModele && !secondaire}
       <ModelePanel {ctx} />
     {/if}
+    {#if !secondaire}
     <div
       class="bandeau-modele"
       role="button"
@@ -571,7 +617,11 @@
     >
       <span>Modélisation {ctx.voletModele ? '◂' : '▸'}</span>
     </div>
+    {/if}
     <div class="graphe-droite">
+      {#if residus}
+      <div class="titre-residus">Résidus : écarts entre les mesures et le modèle</div>
+      {:else}
       <div class="boutons compacts">
         <span class="menu-outils">
           <button class="bouton" class:actif={outil !== 'standard' || menuOutils} onclick={() => (menuOutils = !menuOutils)}>{@html ICONES.outils}Outils</button>
@@ -587,7 +637,7 @@
             </div>
           {/if}
         </span>
-        <button class="bouton" class:actif={ctx.voletModele} onclick={() => (ctx.voletModele = !ctx.voletModele)}>{@html ICONES.modele}Modél.</button>
+        {#if !secondaire}<button class="bouton" class:actif={ctx.voletModele} onclick={() => (ctx.voletModele = !ctx.voletModele)}>{@html ICONES.modele}Modél.</button>{/if}
         <button class="bouton" onclick={() => (choixX = !choixX)}>{@html ICONES.coord}Coord.</button>
         <button class="bouton" class:actif={ctx.afficheIncert} title="Afficher les incertitudes" onclick={() => {
           const ws = ctx.ws;
@@ -601,22 +651,47 @@
         <button class="bouton" title="Revenir à l'échelle précédente" disabled={!vue} onclick={() => (vue = pileVues.length ? pileVues.pop()! : null)}>{@html ICONES.zoomar}Zoom ar.</button>
         <button class="bouton" class:actif={!!manuel} title="Échelle manuelle" onclick={() => (manuel ? (manuel = null) : ouvrirManuel())}>{@html ICONES.manuel}Manuel</button>
         <span class="sep"></span>
-        <button class="bouton" onclick={() => pasDisponible('Graphes')}>{@html ICONES.graphes}Graphes</button>
-        <button class="bouton" disabled>{@html ICONES.animation}Animation</button>
+        {#if !secondaire && !ctx.parametres}
+          <span class="menu-outils">
+            <button class="bouton" class:actif={menuGraphes || app.nGraphes !== 'un' || app.residus} title="Nombre de graphes" onclick={() => (menuGraphes = !menuGraphes)}>{@html ICONES.graphes}Graphes</button>
+            {#if menuGraphes}
+              <div class="liste-outils" role="menu">
+                <button role="menuitemradio" aria-checked={app.nGraphes === 'un'} class:coche={app.nGraphes === 'un'} onclick={() => { app.nGraphes = 'un'; menuGraphes = false; }}>1 graphe</button>
+                <button role="menuitemradio" aria-checked={app.nGraphes === 'cote'} class:coche={app.nGraphes === 'cote'} onclick={() => { app.nGraphes = 'cote'; menuGraphes = false; }}>2ième graphe à côté</button>
+                <button role="menuitemradio" aria-checked={app.nGraphes === 'dessous'} class:coche={app.nGraphes === 'dessous'} onclick={() => { app.nGraphes = 'dessous'; menuGraphes = false; }}>2ième graphe en-dessous</button>
+                <hr />
+                <button class:coche={app.residus} onclick={() => {
+                  if (!app.residus && !ctx.modele?.definie) app.info('Les résidus demandent un modèle (Modél.)', 'erreur');
+                  else app.residus = !app.residus;
+                  menuGraphes = false;
+                }}>Résidus</button>
+                <button class:coche={app.identifierPages} disabled={!ctx.superposePages} title="Légende des pages superposées" onclick={() => { app.identifierPages = !app.identifierPages; menuGraphes = false; }}>Identifier pages</button>
+              </div>
+            {/if}
+          </span>
+        {/if}
         <button class="bouton" onclick={copierGraphe}>{@html ICONES.copiergr}Copier gr.</button>
       </div>
+      {/if}
+      {#if !residus}
       <div class="choix-axes">
         {#each ctx.ws?.variables ?? [] as g}
           <button class:y={ctx.axesY.includes(g.nom)} onclick={() => basculerY(g.nom)} title={g.nom === ctx.axeX ? 'Abscisse' : 'Ordonnée'}>{g.nom}</button>
         {/each}
-        <span class="aide">Cliquer pour définir l'ordonnée ; « Coord. » pour choisir l'abscisse</span>
+        {#if !secondaire}<span class="aide">Cliquer pour définir l'ordonnée ; « Coord. » pour choisir l'abscisse</span>{/if}
       </div>
+      {/if}
       {#if choixX}
         <div class="choix-axes">
           <span>Abscisse :</span>
           {#each ctx.ws?.variables ?? [] as g}
             <button class:y={g.nom === ctx.axeX} onclick={() => { ctx.axeX = g.nom; ctx.axesY = ctx.axesY.filter((n) => n !== g.nom); choixX = false; }}>{g.nom}</button>
           {/each}
+          {#if !ctx.parametres && (ctx.ws?.pages.length ?? 0) > 1}
+            <label class="superpose" title="Trace toutes les pages actives (Pages > Sélectionner), une couleur par page">
+              <input type="checkbox" checked={ctx.superposePages} onchange={(e) => (ctx.superposePages = e.currentTarget.checked)} /> Superposer les pages
+            </label>
+          {/if}
         </div>
       {/if}
       {#if manuel}
@@ -627,8 +702,14 @@
           <button onclick={() => (manuel = null)}>Annuler</button>
         </div>
       {/if}
+      <div class="zone-graphes" class:dessous={app.nGraphes === 'dessous'}>
       <div class="graphe-canvas" bind:this={zone}>
         <canvas bind:this={canvas} onmousemove={bouge} onmousedown={appuie} onmouseleave={() => { curseur = null; fugitif = null; }}></canvas>
+        {#if legendePages.length}
+          <div class="legende-pages">
+            {#each legendePages as l}<div style:color={l.couleur}>{l.texte}</div>{/each}
+          </div>
+        {/if}
         {#if infos.length}
           <div class="infos-outil">{#each infos as l}<div>{l}</div>{/each}</div>
         {:else if curseur && outil === 'standard'}
@@ -646,6 +727,13 @@
           </div>
         {/if}
       </div>
+      {#if !secondaire && !ctx.parametres && app.nGraphes !== 'un'}
+        <div class="graphe-second"><Graphe ctx={ctxSecond} secondaire /></div>
+      {/if}
+      </div>
+      {#if !secondaire && !ctx.parametres && app.residus}
+        <div class="graphe-residus"><Graphe {ctx} secondaire residus /></div>
+      {/if}
     </div>
   </div>
 </div>
@@ -658,6 +746,15 @@
   .liste-outils button.coche::before { content: '•'; position: absolute; left: 10px; }
   .liste-outils hr { margin: 2px 0; border: none; border-top: 1px solid #ddd; }
   .echelle-manuelle input { width: 80px; }
+  .zone-graphes { flex: 1; display: flex; min-height: 0; }
+  .zone-graphes.dessous { flex-direction: column; }
+  .zone-graphes > .graphe-canvas { flex: 1 1 50%; min-width: 0; }
+  .graphe-second { flex: 1 1 50%; position: relative; min-width: 0; min-height: 0; border-left: 2px solid #b8c4d6; }
+  .zone-graphes.dessous .graphe-second { border-left: none; border-top: 2px solid #b8c4d6; }
+  .graphe-residus { flex: 0 0 33%; position: relative; min-height: 0; border-top: 2px solid #b8c4d6; }
+  .titre-residus { font-size: 12px; padding: 2px 8px; background: #f3f3f3; border-bottom: 1px solid #ddd; }
+  .superpose { margin-left: 12px; display: flex; align-items: center; gap: 4px; }
+  .legende-pages { position: absolute; top: 6px; left: 70px; background: rgba(255,255,255,.85); border: 1px solid #ccc; padding: 2px 8px; font-size: 13px; pointer-events: none; max-height: 45%; overflow: hidden; }
   .infos-outil { position: absolute; top: 6px; right: 8px; background: rgba(255,255,240,.95); border: 1px solid #aaa; padding: 3px 8px; font-size: 14px; pointer-events: none; }
   .aide-outil { position: absolute; bottom: 4px; left: 8px; font-size: 12px; color: #555; background: rgba(255,255,255,.8); padding: 1px 4px; pointer-events: none; }
 </style>

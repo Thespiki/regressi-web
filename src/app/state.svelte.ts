@@ -41,6 +41,12 @@ class AppState {
   voletModele = $state(false);
   /** Barres d'incertitude sur le graphe */
   afficheIncert = $state(false);
+  /** Pages actives superposées sur le graphe des variables */
+  superposePages = $state(false);
+  /** Menu Graphes du graphe des variables : second graphe, résidus, identification des pages */
+  nGraphes = $state<'un' | 'cote' | 'dessous'>('un');
+  residus = $state(false);
+  identifierPages = $state(false);
   /** Handle du fichier ouvert (File System Access API) pour « Enregistrer » sans redemander. */
   fileHandle: FileSystemFileHandle | null = null;
 

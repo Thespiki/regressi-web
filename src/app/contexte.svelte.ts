@@ -20,6 +20,8 @@ export interface ContexteGraphe {
   axesY: string[];
   voletModele: boolean;
   afficheIncert: boolean;
+  /** Superposition des pages actives (graphe des variables) */
+  superposePages: boolean;
   readonly page: number;
   /** lu par les vues pour se redessiner */
   readonly version: number;
@@ -49,6 +51,14 @@ export const ctxVariables: ContexteGraphe = {
   set voletModele(v) { app.voletModele = v; },
   get afficheIncert() { return app.afficheIncert; },
   set afficheIncert(v) { app.afficheIncert = v; },
+  get superposePages() { return app.superposePages; },
+  set superposePages(v) {
+    app.superposePages = v;
+    // option 7 de la section GRAPHE VAR, pour l'enregistrement
+    const o = app.doc?.fenetres.find((f) => f.name.startsWith('GRAPHE VAR'))?.subs.find((x) => x.name === 'OPTIONS');
+    if (o && o.lines.length > 6) o.lines[6] = v ? '1' : '0';
+    app.modifie = true;
+  },
   get page() { return app.page; },
   get version() { return app.version; },
   rafraichir: () => app.version++,
@@ -63,6 +73,8 @@ export const ctxVariables: ContexteGraphe = {
     app.axeX = cfg[0]?.x ?? vars[0]?.nom ?? '';
     app.axesY = cfg.length ? [...new Set(cfg.map((c) => c.y))] : vars[1] ? [vars[1].nom] : [];
     app.voletModele = doc.modelisation.some((l) => l.trim() !== '');
+    const o = doc.fenetres.find((f) => f.name.startsWith('GRAPHE VAR'))?.subs.find((x) => x.name === 'OPTIONS')?.lines;
+    app.superposePages = !!o && (o[6] ?? '0').trim() !== '0' && doc.pages.length > 1;
   },
 };
 
@@ -87,6 +99,7 @@ class ContexteParam implements ContexteGraphe {
   axesY = $state<string[]>([]);
   voletModele = $state(false);
   afficheIncert = $state(false);
+  superposePages = false;
   readonly page = 0;
   private v = $state(0);
   private docSource: RegressiDoc | null = null;
@@ -209,3 +222,44 @@ class ContexteParam implements ContexteGraphe {
 }
 
 export const ctxParametres = new ContexteParam();
+
+/**
+ * Second graphe des variables (menu Graphes : « 2ième graphe à côté / en-dessous ») :
+ * mêmes données et même page que le premier, axes propres, sans volet de modélisation.
+ */
+class ContexteSecond implements ContexteGraphe {
+  readonly parametres = false;
+  axeX = $state('');
+  axesY = $state<string[]>([]);
+  afficheIncert = $state(false);
+  private docAxes: unknown = null;
+  get ws() { return app.ws; }
+  get modele() { return app.modele; }
+  get texteModele() { return app.texteModele; }
+  set texteModele(v) { app.texteModele = v; }
+  get calculModele() { return app.calculModele; }
+  get traceAuto() { return app.traceAuto; }
+  set traceAuto(v) { app.traceAuto = v; }
+  get voletModele() { return false; }
+  set voletModele(_v) { /* pas de modélisation sur le second graphe */ }
+  get superposePages() { return app.superposePages; }
+  set superposePages(v) { ctxVariables.superposePages = v; }
+  get page() { return app.page; }
+  get version() { return app.version; }
+  rafraichir() { app.version++; }
+  compilerModele() { app.compilerModele(); }
+  lancerModele(a: boolean) { app.lancerModele(a); }
+  initialiserAxes() {
+    const ws = app.ws, doc = app.doc;
+    if (!ws || !doc) return;
+    const noms = ws.variables.map((g) => g.nom);
+    if (this.docAxes === doc && noms.includes(this.axeX)) return;
+    this.docAxes = doc;
+    // abscisse du premier graphe, ordonnée non tracée sur le premier
+    this.axeX = noms.includes(app.axeX) ? app.axeX : (noms[0] ?? '');
+    const libre = noms.find((n) => n !== this.axeX && !app.axesY.includes(n));
+    this.axesY = libre ? [libre] : noms.filter((n) => n !== this.axeX).slice(0, 1);
+  }
+}
+
+export const ctxSecond = new ContexteSecond();
