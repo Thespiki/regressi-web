@@ -7,6 +7,9 @@ import { join, resolve } from 'node:path';
  */
 export const EXAMPLES_DIR = resolve(__dirname, '../../sources/msi-extrait/Exemples');
 
+/** Faux si le dossier des exemples est absent (dépôt public, intégration continue). */
+export const AVEC_EXEMPLES = existsSync(EXAMPLES_DIR);
+
 export function listExamples(): { name: string; bytes: Uint8Array }[] {
   if (!existsSync(EXAMPLES_DIR)) return [];
   return readdirSync(EXAMPLES_DIR)

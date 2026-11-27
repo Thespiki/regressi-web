@@ -17,3 +17,8 @@ if (import.meta.env.DEV) {
 }
 
 export default app;
+
+// Version publiée : fonctionnement hors ligne après la première visite.
+if (import.meta.env.PROD && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+}

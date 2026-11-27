@@ -3,13 +3,15 @@ import { compile, CompileError } from '../src/core/calc/compiler';
 import { Workspace } from '../src/core/calc/workspace';
 import { readRw3 } from '../src/core/rw3/document';
 import { delphiRound } from '../src/core/calc/mathfn';
-import { listExamples } from './examples';
+import { AVEC_EXEMPLES, listExamples } from './examples';
+import { newDoc, newPage } from '../src/core/model';
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 /** Évalue une expression sans grandeur. */
 function val(expr: string, degres = false): number {
-  const doc = readRw3(listExamples()[0].bytes).doc;
+  const doc = newDoc();
+  doc.pages.push(newPage(0, 1));
   doc.angleEnDegre = degres;
   const ws = new Workspace(doc);
   const c = compile(expr, { resolve: () => undefined });
@@ -65,7 +67,7 @@ describe('compilateur d\'expressions', () => {
   });
 });
 
-describe('calcul des exemples', () => {
+describe.skipIf(!AVEC_EXEMPLES)('calcul des exemples', () => {
   it('Charge-Condensateur : V = Max(VA) - VA', () => {
     const ex = listExamples().find((e) => e.name === 'Charge-Condensateur.rw3')!;
     const ws = new Workspace(readRw3(ex.bytes).doc);

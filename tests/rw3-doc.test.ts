@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readRw3, writeRw3 } from '../src/core/rw3/document';
 import { variablesExp } from '../src/core/model';
-import { listExamples } from './examples';
+import { AVEC_EXEMPLES, listExamples } from './examples';
 
 const examples = listExamples();
 
@@ -16,7 +16,7 @@ function normalize(doc: any) {
   );
 }
 
-describe('document Regressi', () => {
+describe.skipIf(!AVEC_EXEMPLES)('document Regressi', () => {
   let identiques = 0;
   for (const ex of examples) {
     it(`${ex.name} : lecture puis réécriture sans perte`, () => {
@@ -38,7 +38,7 @@ describe('document Regressi', () => {
   });
 });
 
-describe('Charge-Condensateur.rw3', () => {
+describe.skipIf(!AVEC_EXEMPLES)('Charge-Condensateur.rw3', () => {
   it('contenu attendu', () => {
     const ex = examples.find((e) => e.name === 'Charge-Condensateur.rw3')!;
     const { doc } = readRw3(ex.bytes);

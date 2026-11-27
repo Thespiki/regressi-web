@@ -1,0 +1,12 @@
+# Configuration Cloudflare Pages (site + fonction /api/rapport).
+# Voir DEPLOIEMENT.md. Le Worker d'envoi quotidien a son propre fichier :
+# cloudflare/rapports-quotidiens/wrangler.toml
+name = "pointage"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-11-01"
+
+# Espace KV où les rapports attendent l'envoi quotidien
+# (remplacer l'id après « npx wrangler kv namespace create RAPPORTS »)
+[[kv_namespaces]]
+binding = "RAPPORTS"
+id = "A_REMPLACER_PAR_L_ID_DU_KV"

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { decodeRw3, encodeRw3 } from '../src/core/rw3/charset';
 import { parseSections, serializeSections, parseHeader } from '../src/core/rw3/sections';
 import { formatDelphiFloat, parseDelphiFloat } from '../src/core/rw3/numbers';
-import { listExamples } from './examples';
+import { AVEC_EXEMPLES, listExamples } from './examples';
 
 const examples = listExamples();
 
@@ -19,7 +19,7 @@ describe('nombres au format Delphi', () => {
   });
 });
 
-describe('fichiers exemples (structure brute)', () => {
+describe.skipIf(!AVEC_EXEMPLES)('fichiers exemples (structure brute)', () => {
   it('les exemples sont présents', () => {
     expect(examples.length).toBeGreaterThanOrEqual(39);
   });
