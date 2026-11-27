@@ -95,15 +95,19 @@
       case 'Classiques':
         return ['sin(', 'cos(', 'tan(', 'exp(', 'ln(', 'log(', 'sqrt(', 'sqr(', 'abs(', 'asin(', 'acos(', 'atan(', 'int(', 'round('];
       case 'Statistique':
-        return ['min(', 'max(', 'moy(', 'somme(', 'stdev(', 'efftout('];
+        return ['min(', 'max(', 'moy(', 'somme(', 'stdev(', 'efftout(', 'moyF(', 'sommeF(', 'gauss(', 'poisson(', 'binom(', 'cnp('];
       case 'Constantes':
         return ['pi'];
       case 'Signal':
-        return ['diff(', 'diff2(', 'intg(', 'aire(', 'pente(', 'origine('];
+        return [
+          'diff(', 'diff2(', 'intg(', 'intgd(', 'aire(', 'pente(', 'origine(', 'eff(', 'freq(', 'phase(', 'pos(', 'init(',
+          'env(', 'harm(', 'corr(', 'tcorr(', 'filtre(', 'lisseC(', 'lisseF(', 'freqInst(', 'effInst(', 'phaseC(',
+          'creneau(', 'triangle(', 'peigne(', 'bitrand(',
+        ];
       case 'Programme':
-        return ['if(', 'piecewise('];
+        return ['if(', 'piecewise(', 'solve(', 'for i:=1 to Npoints-1 do', 'end'];
       default:
-        return ['sinc(', 'erf(', 'gamma(', 'fact(', 'ech(', 'sign(', 'rand(', 'noise('];
+        return ['sinc(', 'erf(', 'gamma(', 'fact(', 'ech(', 'sign(', 'rand(', 'noise(', 'bessel(', 'modul('];
     }
   });
 

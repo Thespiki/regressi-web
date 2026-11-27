@@ -7,7 +7,10 @@ import { GenreCalcul, variablesExp, constantesExp, type RegressiDoc } from '../m
 import { compile, CompileError, type Compiled, type Genre, type Node, type SymbolRef, isLettre, isCaracGrandeur } from './compiler';
 import { FONCTIONS, delphiRound, type AngleMode } from './mathfn';
 import { deriveeGauss } from './derivee';
-import { SYMBOLE_FREQUENCE, ENV_MODES } from './compiler';
+import { SYMBOLE_FREQUENCE, ENV_MODES, ID_MUETTE } from './compiler';
+import {
+  ORDRE_FILTRAGE, efficaceInstantanee, frequenceInstantanee, integraleMuette, moyCentree, moyGlissante, peigne, phaseContinue,
+} from './signal';
 import {
   chercheEnveloppe, chercheMinMax, enveloppeReelle, fourier, fourierInverse, getFondamental, nmesMax, puiss2Sup,
 } from '../fourier/fft';
@@ -72,6 +75,8 @@ export class Workspace {
   grandeurs: GrandeurRT[] = [];
   erreurs: MemoErreur[] = [];
   pages: PageData[] = [];
+  /** Bornes de la boucle « for i:=début to fin do » du mémo : plage de calcul des lignes récurrentes */
+  boucleI: { debut: string; fin: string } | null = null;
   /** Valeurs des constantes globales (indépendantes de la page) */
   constGlb = new Map<number, number>();
   angle: AngleMode;
@@ -101,6 +106,7 @@ export class Workspace {
     this.angle.degres = doc.angleEnDegre;
     this.grandeurs = [];
     this.erreurs = [];
+    this.boucleI = null;
     let id = 0;
     const expCols = new Map(variablesExp(doc).map((v, i) => [v, i]));
     doc.variables.forEach((v, i) => {
@@ -228,8 +234,11 @@ export class Workspace {
         lignesEuler.set(n, g);
       }
     }
+    let bouclesOuvertes = 0;
+    let indiceLibre = false;
     const compilerDans = (g: GrandeurRT, expr: string) =>
       compile(expr, {
+        indiceLibre,
         self: { nom: g.nom, genre: 'variable', id: g.id },
         resolve: (s) => {
           const r = this.byName(s);
@@ -243,8 +252,23 @@ export class Workspace {
       const brute = lignes[n];
       if (isLigneComment(brute) || lignesIgnorees.has(n)) continue;
       const t = brute.trim();
-      if (/^for\s/i.test(t) || /^end(\s|;|for|$)/i.test(t)) {
-        this.erreurs.push({ ligne: n, message: 'Boucles « for » : pas encore disponibles dans la version web', pos: 0, len: t.length });
+      if (/^for\s/i.test(t)) {
+        // for i:=début to fin do [begin] (compileBoucle)
+        const m = /^for\s+(\S+?)\s*:=\s*(.+?)\s+to\s+(.+?)\s+do(?:\s+begin)?\s*;?$/i.exec(t);
+        if (!m || !nomCorrect(m[1]) || Number.isNaN(borneBoucle(m[2], 10)) || Number.isNaN(borneBoucle(m[3], 10))) {
+          this.erreurs.push({ ligne: n, message: 'Syntaxe de boucle for i:=exp to exp do', pos: 0, len: t.length });
+          continue;
+        }
+        bouclesOuvertes++;
+        if (m[1] === 'i') {
+          this.boucleI = { debut: m[2], fin: m[3] };
+          indiceLibre = true;
+        }
+        continue;
+      }
+      if (/^end(\s|;|for|$)/i.test(t)) {
+        if (bouclesOuvertes === 0) this.erreurs.push({ ligne: n, message: 'end permis en fin de boucle', pos: 0, len: t.length });
+        else if (--bouclesOuvertes === 0) indiceLibre = false;
         continue;
       }
       const posEgal = t.indexOf('=');
@@ -517,7 +541,16 @@ export class Workspace {
       }
       debut.set(m.id, i0);
     }
-    for (let i = 0; i < N; i++) {
+    // plage donnée par une boucle for i:=début to fin (CalculEuler)
+    let iDebut = 0;
+    let iFin = N - 1;
+    if (this.boucleI) {
+      const a = Math.round(borneBoucle(this.boucleI.debut, N));
+      const b = Math.round(borneBoucle(this.boucleI.fin, N));
+      if (Number.isFinite(a)) iDebut = Math.max(0, a);
+      if (Number.isFinite(b)) iFin = Math.min(N - 1, b);
+    }
+    for (let i = iDebut; i <= iFin; i++) {
       for (const m of membres) {
         if (i < debut.get(m.id)!) continue;
         const z = this.evaluer(m.compiled!.ast, p, i);
@@ -866,6 +899,85 @@ export class Workspace {
   /** NmesMax de Regressi : taille des tableaux (≥ 2048, puissance de 2) */
   private get tailleMax(): number {
     return nmesMax(Math.max(0, ...this.pages.map((d) => d.nmes)));
+  }
+
+  /** Lissages, fréquence et valeur efficace instantanées, phase continue, retard (CalcColonneP de gestVar.pas) */
+  private colonneSignal(n: Extract<Node, { k: 'glb' }>, p: number): Float64Array {
+    const d = this.pages[p];
+    const N = d.nmes;
+    const X = d.vars.get(n.vx!.id);
+    const T = this.abscisseFourier(p);
+    if (!X || N === 0) return new Float64Array(N).fill(NaN);
+    const x = X.subarray(0, N);
+    const option = n.extra[0] ? this.ev(n.extra[0], p, 0) : undefined;
+    switch (n.code) {
+      case 'LISSEF': return moyGlissante(x, option ?? ORDRE_FILTRAGE);
+      case 'LISSEC': return moyCentree(x, option ?? ORDRE_FILTRAGE);
+      case 'FREQINST': return T ? frequenceInstantanee(T, x, option) : new Float64Array(N).fill(NaN);
+      case 'EFFINST': return efficaceInstantanee(x, option);
+      case 'PHASEC': return phaseContinue(x, this.angle.degres ? 360 : 2 * Math.PI);
+      case 'TCORR': {
+        // abscisse de corr() : de 0 à la durée totale (calculRetard)
+        if (!T || N < 2) return new Float64Array(N).fill(NaN);
+        const maxi = T[N - 1] - T[0];
+        return Float64Array.from({ length: N }, (_, k) => (maxi * k) / (N - 1));
+      }
+    }
+    return new Float64Array(N).fill(NaN);
+  }
+
+  /**
+   * moyF(expr), sommeF(expr) : l'expression est évaluée pour chaque raie du spectre,
+   * les variables valant l'amplitude de leur spectre et f la fréquence (CalculMoyenneFFT).
+   */
+  private moyenneSpectre(n: Extract<Node, { k: 'glb' }>, p: number): number {
+    const d = this.pages[p];
+    const N = d.nmes;
+    const T = this.abscisseFourier(p);
+    if (!T || N < 8) return NaN;
+    const ids = new Set<number>();
+    const voir = (m: Node): void => {
+      switch (m.k) {
+        case 'sym': if (m.s.genre === 'variable' && d.vars.has(m.s.id)) ids.add(m.s.id); return;
+        case 'op': voir(m.l); voir(m.r); return;
+        case 'fn': voir(m.a); return;
+        case 'if': voir(m.t); voir(m.p); voir(m.n); return;
+        case 'pw': m.tests.forEach(voir); m.values.forEach(voir); voir(m.els); return;
+      }
+    };
+    voir(n.arg!);
+    const maxi = this.tailleMax;
+    let freqs: Float64Array | null = null;
+    let nf = 0;
+    const amplitudes = new Map<number, Float64Array>();
+    for (const id of ids) {
+      const sp = fourier(0, N - 1, maxi, T, d.vars.get(id)!, 'spectre');
+      amplitudes.set(id, sp.xa);
+      freqs = sp.f;
+      nf = sp.nbreF;
+    }
+    if (!freqs) {
+      // expression de f seule : spectre de la première variable
+      const sp = fourier(0, N - 1, maxi, T, T, 'spectre');
+      freqs = sp.f;
+      nf = sp.nbreF;
+    }
+    if (nf < 2) return NaN;
+    const avant = this.surcharge;
+    const m = new Map(avant ?? []);
+    this.surcharge = m;
+    let somme = 0;
+    try {
+      for (let k = 0; k < nf / 2; k++) {
+        m.set(SYMBOLE_FREQUENCE.id, freqs[k]);
+        for (const [id, xa] of amplitudes) m.set(id, xa[k]);
+        const z = this.ev(n.arg!, p, k);
+        if (Number.isFinite(z)) somme += z;
+      }
+    } finally {
+      this.surcharge = avant;
+    }
+    return n.code === 'MOYF' ? somme / nf : somme;
   }
 
   /**
@@ -1300,6 +1412,34 @@ export class Workspace {
         const col = this.serieCache(n, p, () => this.colonneFourier(n, p));
         return i >= 0 && i < col.length ? col[i] : NaN;
       }
+      case 'LISSEF': case 'LISSEC': case 'FREQINST': case 'EFFINST': case 'PHASEC': case 'TCORR': {
+        const col = this.serieCache(n, p, () => this.colonneSignal(n, p));
+        return i >= 0 && i < col.length ? col[i] : NaN;
+      }
+      case 'MOYF': case 'SOMMEF':
+        return this.serieCache(n, p, () => Float64Array.of(this.moyenneSpectre(n, p)))[0];
+      case 'INTGD': {
+        const a = this.ev(n.extra[0]!, p, i);
+        const b = this.ev(n.extra[1]!, p, i);
+        if (!Number.isFinite(a) || !Number.isFinite(b)) return NaN;
+        const avant = this.surcharge;
+        const m = new Map(avant ?? []);
+        this.surcharge = m;
+        try {
+          return integraleMuette((x) => {
+            m.set(ID_MUETTE, x);
+            return this.ev(n.arg!, p, i);
+          }, a, b);
+        } finally {
+          this.surcharge = avant;
+        }
+      }
+      case 'PEIGNE': {
+        // précision : la moitié du pas de la première variable (FdeltaSimulation/2)
+        const T = this.abscisseFourier(p);
+        const pas = T && d.nmes > 1 ? Math.abs(T[d.nmes - 1] - T[0]) / (d.nmes - 1) : 0;
+        return peigne(this.ev(n.extra[0]!, p, i), this.ev(n.arg!, p, i), pas > 0 ? pas / 2 : 1e-9);
+      }
       case 'PENTE': case 'ORIGINE': {
         const x = d.vars.get(n.vx!.id);
         const y = d.vars.get(n.vy!.id);
@@ -1316,6 +1456,39 @@ export class Workspace {
     }
     return NaN;
   }
+}
+
+/**
+ * Borne d'une boucle for : nombres entiers, Npoints, + - et parenthèses (CompileBoucle).
+ * NaN si la syntaxe est incorrecte.
+ */
+export function borneBoucle(expr: string, npoints: number): number {
+  const jetons = expr.match(/\d+|Npoints|[-+()]|\S/g) ?? [];
+  let k = 0;
+  const element = (): number => {
+    const j = jetons[k++];
+    if (j === undefined) return NaN;
+    if (/^\d+$/.test(j)) return Number(j);
+    if (j === 'Npoints') return npoints;
+    if (j === '(') {
+      const v = expression();
+      return jetons[k++] === ')' ? v : NaN;
+    }
+    return NaN;
+  };
+  const expression = (): number => {
+    let signe = 1;
+    if (jetons[k] === '+' || jetons[k] === '-') signe = jetons[k++] === '-' ? -1 : 1;
+    let v = signe * element();
+    while (jetons[k] === '+' || jetons[k] === '-') {
+      const op = jetons[k++];
+      const w = element();
+      v = op === '+' ? v + w : v - w;
+    }
+    return v;
+  };
+  const v = expression();
+  return k === jetons.length ? v : NaN;
 }
 
 export function isLigneComment(l: string): boolean {

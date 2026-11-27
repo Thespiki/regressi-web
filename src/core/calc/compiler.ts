@@ -46,10 +46,14 @@ export type GlbCode =
   | 'CRENEAU' | 'TRIANGLE' | 'BITRAND' | 'CNP' | 'BESSEL'
   | 'GAUSS' | 'BINOM' | 'POISSON' | 'MODUL'
   | 'INIT' | 'EFF' | 'FREQ' | 'PHASE' | 'POS' | 'SOLVE'
-  | 'CORR' | 'ENV' | 'HARM' | 'FILTRE';
+  | 'CORR' | 'ENV' | 'HARM' | 'FILTRE'
+  | 'LISSEF' | 'LISSEC' | 'FREQINST' | 'EFFINST' | 'PHASEC' | 'TCORR'
+  | 'MOYF' | 'SOMMEF' | 'INTGD' | 'PEIGNE';
 
 /** Fréquence f, utilisable dans la fonction de transfert de filtre(x, G(f)) */
 export const SYMBOLE_FREQUENCE: SymbolRef = { nom: 'f', genre: 'variable', id: 2_000_000 };
+/** Variable muette de intgd(x, a, b, f(x)) (gMuette) */
+export const ID_MUETTE = 2_000_001;
 /** Modes de env(x, mode) */
 export const ENV_MODES = { MAX: 0, MIN: 1, FFT: 2, EQU: 3 } as const;
 
@@ -66,7 +70,7 @@ const NOMS_GLB_REGRESSI = new Set([
 // MOYP (AVG) : CalculMoyenne de Regressi, identique à MOY ; RMS = EFF ; SLOPE/ORIGIN
 const ALIAS_GLB: Record<string, GlbCode> = {
   MEAN: 'MOY', SUM: 'SOMME', MOYP: 'MOY', AVG: 'MOY', RMS: 'EFF', RMSALL: 'EFFTOUT', SLOPE: 'PENTE', ORIGIN: 'ORIGINE',
-  BITALEA: 'BITRAND',
+  BITALEA: 'BITRAND', LISSEG: 'LISSEF', LISSE: 'LISSEC', RMSINST: 'EFFINST', MEANF: 'MOYF', SUMF: 'SOMMEF',
 };
 
 export class CompileError extends Error {
@@ -94,6 +98,8 @@ const ER = {
   exposantCpx: 'Exposant non entier avec les complexes',
   paramSolve: 'Syntaxe : solve(équation, mini, maxi)',
   pasEncore: "Fonction pas encore disponible dans la version web : ",
+  muette: 'Nom interdit pour une variable muette (déjà existant)',
+  page: 'Fonction page[n] non permise',
   trop: 'Expression trop complexe',
 };
 
@@ -121,6 +127,8 @@ export interface CompileContext {
   creerParametre?(nom: string): SymbolRef;
   /** Nombres complexes permis sans abs/arg/re/im (définition de filtre) */
   complexePermis?: boolean;
+  /** Dans une boucle « for i:=… », i seul désigne l'indice de ligne */
+  indiceLibre?: boolean;
 }
 
 export interface Compiled {
@@ -151,6 +159,7 @@ export function compile(expression: string, ctx: CompileContext): Compiled {
   let aleatoire = false;
   let dansSolve = 0;
   let dansFiltre = 0;
+  let muette: SymbolRef | null = null;
   let profondeurGlb = 0;
   const depend = new Set<number>();
 
@@ -315,11 +324,11 @@ export function compile(expression: string, ctx: CompileContext): Compiled {
   const chercheGrandeur = (): Node => {
     const nom = ident;
     const pos = identPos;
-    if (nom === 'iLigne' || (nom === 'i' && dansCrochets > 0 && !ctx.resolve('i'))) {
+    if (nom === 'iLigne' || (nom === 'i' && (dansCrochets > 0 || ctx.indiceLibre) && !ctx.resolve('i'))) {
       identSuivant();
       return { k: 'ligne' };
     }
-    let s = ctx.resolve(nom);
+    let s = muette && muette.nom === nom ? muette : ctx.resolve(nom);
     if (!s && ctx.self && ctx.self.nom === nom && (cc === '[' || cc === ')' || dansSolve > 0)) s = ctx.self;
     if (!s && dansFiltre > 0 && nom === SYMBOLE_FREQUENCE.nom) s = SYMBOLE_FREQUENCE;
     if (!s && ctx.creerParametre && !nom.includes("'")) s = ctx.creerParametre(nom);
@@ -527,6 +536,67 @@ export function compile(expression: string, ctx: CompileContext): Compiled {
         exigeParF();
         return { k: 'glb', code, arg: g, vx, vy: null, extra: [] };
       }
+      case 'LISSEF': case 'LISSEC': {
+        // lisseF(x[, ordre]) lisseC(x[, ordre])
+        identSuivant();
+        exigeParO();
+        const vx = lireGrandeur();
+        const extra: (Node | null)[] = [isVirgule() ? analyseExpression() : null];
+        exigeParF();
+        return { k: 'glb', code, arg: null, vx, vy: null, extra };
+      }
+      case 'FREQINST': case 'EFFINST': case 'PHASEC': case 'TCORR': {
+        // freqInst(x[, seuil]) effInst(x[, seuil]) phaseC(x) tCorr(x)
+        identSuivant();
+        exigeParO();
+        const vx = lireGrandeur();
+        const extra: (Node | null)[] = [];
+        if ((code === 'FREQINST' || code === 'EFFINST') && isVirgule()) extra.push(analyseExpression());
+        exigeParF();
+        return { k: 'glb', code, arg: null, vx, vy: null, extra };
+      }
+      case 'MOYF': case 'SOMMEF': {
+        // moyF(expression de f et des amplitudes du spectre)
+        identSuivant();
+        exigeParO();
+        dansFiltre++;
+        const a = analyseExpression();
+        dansFiltre--;
+        exigeParF();
+        return { k: 'glb', code, arg: a, vx: null, vy: null, extra: [] };
+      }
+      case 'INTGD': {
+        // intgd(x, a, b, f(x)) : x variable muette
+        identSuivant();
+        exigeParO();
+        if (!ident || !isLettre(ident[0]) || ctx.resolve(ident)) throw new CompileError(ER.muette, identPos, Math.max(1, ident.length));
+        const sauve = muette;
+        const m: SymbolRef = { nom: ident, genre: 'constanteGlb', id: ID_MUETTE };
+        identSuivant();
+        exigeVirgule();
+        const a = analyseExpression();
+        exigeVirgule();
+        const b = analyseExpression();
+        exigeVirgule();
+        muette = m;
+        try {
+          const f = analyseExpression();
+          exigeParF();
+          return { k: 'glb', code, arg: f, vx: null, vy: null, extra: [a, b] };
+        } finally {
+          muette = sauve;
+        }
+      }
+      case 'PEIGNE': {
+        // peigne(t, Δt)
+        identSuivant();
+        exigeParO();
+        const t = analyseExpression();
+        exigeVirgule();
+        const dt = analyseExpression();
+        exigeParF();
+        return { k: 'glb', code, arg: t, vx: null, vy: null, extra: [dt] };
+      }
       case 'INTG' as GlbCode: {
         identSuivant();
         exigeParO();
@@ -544,6 +614,7 @@ export function compile(expression: string, ctx: CompileContext): Compiled {
         return { k: 'glb', code: 'INTG', arg: f, vx, vy: null, extra: [] };
       }
     }
+    if (nomMaj === 'PAGE') throw new CompileError(ER.page, pos, 4);
     if (NOMS_GLB_REGRESSI.has(nomMaj)) throw new CompileError(ER.pasEncore + nomMaj, pos, nomMaj.length);
     return null;
   };
@@ -722,7 +793,7 @@ export function contientJ(n: Node): boolean {
 }
 
 /** Fonctions calculées sur toute la colonne par Fourier : seules dans l'expression (erFonctionGlbIsole) */
-export const GLB_ISOLEES = new Set<GlbCode>(['CORR', 'ENV', 'HARM', 'FILTRE']);
+export const GLB_ISOLEES = new Set<GlbCode>(['CORR', 'ENV', 'HARM', 'FILTRE', 'LISSEF', 'LISSEC']);
 
 function verifierIsolees(ast: Node) {
   const voir = (n: Node, racine: boolean) => {
@@ -800,8 +871,9 @@ export function genreDe(n: Node): Genre {
           return g === 'variable' ? 'constante' : 'constanteGlb';
         }
         case 'DIFF': case 'DIFF2': case 'INTG': case 'CORR': case 'ENV': case 'HARM': case 'FILTRE': return 'variable';
+        case 'LISSEF': case 'LISSEC': case 'FREQINST': case 'EFFINST': case 'PHASEC': case 'TCORR': return 'variable';
         case 'INTGDEF': return 'constante';
-        case 'CRENEAU': case 'TRIANGLE': case 'BITRAND': case 'CNP': case 'BESSEL':
+        case 'CRENEAU': case 'TRIANGLE': case 'BITRAND': case 'CNP': case 'BESSEL': case 'INTGD': case 'PEIGNE':
         case 'GAUSS': case 'BINOM': case 'POISSON': case 'MODUL':
           return max(...[n.arg, ...n.extra].filter((x): x is Node => !!x).map(genreDe));
         case 'SOLVE': {

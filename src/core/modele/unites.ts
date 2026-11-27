@@ -228,6 +228,8 @@ export function uniteExpression(n: Node, unites: Map<number, Unite>): Unite | un
         case 'AIRE': { const y = s(n.vy), x = s(n.vx); return y && x ? produit(y, x) : undefined; }
         case 'PENTE': { const y = s(n.vy), x = s(n.vx); return y && x ? produit(y, x, -1) : undefined; }
         case 'ORIGINE': return s(n.vy);
+        case 'LISSEF': case 'LISSEC': case 'EFFINST': case 'PHASEC': return s(n.vx);
+        case 'PEIGNE': return new Map();
       }
       return undefined;
   }
