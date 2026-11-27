@@ -43,10 +43,22 @@ ont été relevés dans Regressi 64 bits (le 27/11/2026) et sont figés dans `te
   l'utilisateur.
 - **peigne(t, Δt)** : Regressi ne l'accepte qu'en mode simulation ; la version web l'accepte
   partout, avec une tolérance d'un demi-pas de la première variable.
-- **page(n)** : n'existe que dans le calcul entre pages (« Calculer page »), pas encore porté.
+- **page(n)** : n'existe que dans le calcul entre pages (Pages > Nouvelle > Calculer page).
 - **python(…) / pyparam(…)** : non disponibles, le navigateur ne dispose pas de Python.
 
 ## Affichage
 
 - Graphe des paramètres : l'unité des paramètres affichée est « S.I. » (par exemple, ω0
   devrait être en 1/s).
+
+## Pas encore porté
+
+- **Préfixe SI** (fenêtre Grandeurs) : prise en compte des préfixes d'unité dans les calculs
+  (uniteSIGlb : une colonne en mm est convertie en m avant calcul). Le réglage est lu et
+  réenregistré dans le fichier, mais les calculs se font toujours sur les valeurs saisies.
+- **Graphe** : Animation (en fonction du temps ou d'un paramètre), Vecteurs vitesse et
+  accélération, Lignes figées, Tableau des tangentes.
+- **Sauvegarde automatique** : gardée dans le navigateur (et non dans un fichier
+  Regressi.rw3 du répertoire temporaire) ; un très gros fichier peut dépasser la place
+  disponible, il n'est alors pas sauvegardé.
+- **Fenêtre > Cascade** : sans objet dans une page web, elle revient à « Maximisé ».
