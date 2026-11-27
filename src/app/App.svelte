@@ -7,8 +7,26 @@
   import { ICONES } from './icons';
   import { ouvrirFichier, ouvrirFichierDepose, enregistrer } from './files';
   import { pasDisponible } from './actions';
+  import Rapport from './Rapport.svelte';
+  import { viderFile } from './rapport';
 
   let dialogueClavier = $state(false);
+  let dialogueRapport = $state(false);
+
+  // Rapports gardés hors ligne : renvoyés au démarrage et au retour du réseau.
+  async function renvoyerEnAttente() {
+    try {
+      const n = await viderFile();
+      if (n > 0) app.info(`${n} message(s) en attente ont été envoyés.`);
+    } catch {
+      /* sans conséquence */
+    }
+  }
+  $effect(() => {
+    renvoyerEnAttente();
+    window.addEventListener('online', renvoyerEnAttente);
+    return () => window.removeEventListener('online', renvoyerEnAttente);
+  });
   let lignesClavier = $state([
     { nom: 't', unite: 's' },
     { nom: 'x', unite: 'm' },
@@ -145,7 +163,7 @@
         { label: 'Documentation pdf', action: nd('Documentation') },
         { label: 'Doc. modélisation', action: nd('Documentation modélisation') },
         { sep: true },
-        { label: 'Signaler un bug / Suggérer', action: nd('Signaler un bug (formulaire en préparation)') },
+        { label: 'Signaler un bug / Suggérer', action: () => (dialogueRapport = true) },
         { label: 'à propos', action: () => (dialogueApropos = true) },
       ],
     },
@@ -248,7 +266,7 @@
           <h1>Traitement de données expérimentales</h1>
           <p>
             Version web compatible avec les fichiers <b>.rw3</b> de Regressi. Rien à installer : tout est calculé sur cet
-            ordinateur, aucune donnée n'est envoyée.
+            ordinateur, vos fichiers ne quittent pas l'ordinateur.
           </p>
           <div class="actions">
             <button onclick={ouvrirFichier}>Ouvrir un fichier… (F3)</button>
@@ -286,6 +304,10 @@
       </div>
     </div>
   </div>
+{/if}
+
+{#if dialogueRapport}
+  <Rapport fermer={() => (dialogueRapport = false)} />
 {/if}
 
 {#if dialogueApropos}

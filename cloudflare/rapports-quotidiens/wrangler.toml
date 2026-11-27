@@ -1,0 +1,20 @@
+# Worker planifié : récapitulatif quotidien des rapports de bugs / suggestions.
+# Déploiement : voir DEPLOIEMENT.md (npx wrangler deploy -c cloudflare/rapports-quotidiens/wrangler.toml)
+name = "pointage-rapports-quotidiens"
+main = "index.ts"
+compatibility_date = "2026-11-01"
+
+# Tous les jours à 17 h UTC (18 h en hiver, 19 h en été à Paris)
+[triggers]
+crons = ["0 17 * * *"]
+
+[vars]
+MAIL_DE = "Pointage <rapports@pointage.tmwebsites.fr>"
+MAIL_A = "contactpointage@tmwebsites.fr"
+
+# Même espace KV que la Pages Function (remplacer l'id après « wrangler kv namespace create RAPPORTS »)
+[[kv_namespaces]]
+binding = "RAPPORTS"
+id = "A_REMPLACER_PAR_L_ID_DU_KV"
+
+# Secret à définir : npx wrangler secret put RESEND_API_KEY -c cloudflare/rapports-quotidiens/wrangler.toml
