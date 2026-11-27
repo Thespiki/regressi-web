@@ -7,6 +7,10 @@ import { GenreCalcul, variablesExp, constantesExp, type RegressiDoc } from '../m
 import { compile, CompileError, type Compiled, type Genre, type Node, type SymbolRef, isLettre, isCaracGrandeur } from './compiler';
 import { FONCTIONS, delphiRound, type AngleMode } from './mathfn';
 import { deriveeGauss } from './derivee';
+import { SYMBOLE_FREQUENCE, ENV_MODES } from './compiler';
+import {
+  chercheEnveloppe, chercheMinMax, enveloppeReelle, fourier, fourierInverse, getFondamental, nmesMax, puiss2Sup,
+} from '../fourier/fft';
 import {
   besselJ, binomial, bitAleatoire, cnp, creneau, gauss, phaseModulo, poisson, triangle, verifCreneau,
 } from './fonctionsGlb';
@@ -853,6 +857,159 @@ export class Workspace {
     return out;
   }
 
+  /** Abscisse des calculs de Fourier (grandeur de tri, la première variable) */
+  private abscisseFourier(p: number): Float64Array | undefined {
+    const t = this.grandeurs.find((g) => g.kind === 'variable');
+    return t ? this.pages[p].vars.get(t.id) : undefined;
+  }
+
+  /** NmesMax de Regressi : taille des tableaux (≥ 2048, puissance de 2) */
+  private get tailleMax(): number {
+    return nmesMax(Math.max(0, ...this.pages.map((d) => d.nmes)));
+  }
+
+  /**
+   * Colonnes calculées par Fourier (CalcColonneP de gestVar.pas) :
+   * corr (calculCorrelation), env (calculEnveloppe), harm (calculHarmonique),
+   * filtre (calculFiltrage, calculDefinitionFiltre).
+   */
+  private colonneFourier(n: Extract<Node, { k: 'glb' }>, p: number): Float64Array {
+    const d = this.pages[p];
+    const N = d.nmes;
+    const out = new Float64Array(N).fill(NaN);
+    const T = this.abscisseFourier(p);
+    if (!T || N < 8) return out;
+    const X = n.vx ? d.vars.get(n.vx.id) : undefined;
+    const maxi = this.tailleMax;
+    switch (n.code) {
+      case 'CORR': {
+        const Y = d.vars.get(n.vy!.id);
+        if (!X || !Y) return out;
+        const sx = fourier(0, N - 1, maxi, T, X, 'correlation');
+        const sy = fourier(0, N - 1, maxi, T, Y, 'correlation');
+        const nf = sx.nbreF;
+        const re = new Float64Array(nf);
+        const im = new Float64Array(nf);
+        re[0] = sx.xr[0] * sy.xr[0] * 2;
+        for (let k = 1; k < nf; k++) {
+          // conjugué(x)·y
+          re[k] = sx.xr[k] * sy.xr[k] + sy.xi[k] * sx.xi[k];
+          im[k] = sx.xr[k] * sy.xi[k] - sx.xi[k] * sy.xr[k];
+        }
+        const dt = sx.periode / nf;
+        const tampon = Float64Array.from({ length: N }, (_, k) => k * dt);
+        const c = fourierInverse(N, nf, 0, sx.periode, tampon, re, im, 'correlation');
+        let coeff: number;
+        if (n.vx!.id === n.vy!.id) coeff = 1 / c[0];
+        else {
+          let cx = 0, cy = 0;
+          for (let k = 0; k < N; k++) {
+            cx += X[k] * X[k];
+            cy += Y[k] * Y[k];
+          }
+          coeff = N / Math.sqrt(cx * cy) / 2;
+        }
+        for (let k = 0; k < N; k++) out[k] = coeff * c[k];
+        return out;
+      }
+      case 'ENV': {
+        if (!X) return out;
+        const mode = n.extra[0]?.k === 'num' ? n.extra[0].v : ENV_MODES.MAX;
+        if (mode === ENV_MODES.FFT) {
+          const s = fourier(0, N - 1, maxi, T, X, 'enveloppe');
+          return enveloppeReelle(N, s.nbreF, s.periode, T, s.xr, s.xi, s.zeroPadding);
+        }
+        let xe: number[], ye: number[];
+        if (mode === ENV_MODES.EQU) {
+          // points où l'équation s'annule
+          const eq = Float64Array.from({ length: N }, (_, k) => this.ev(n.arg!, p, k));
+          xe = [];
+          ye = [];
+          for (let k = 0; k < N - 1; k++) {
+            if (eq[k] * eq[k + 1] <= 0) {
+              const x = T[k] - (eq[k] * (T[k + 1] - T[k])) / (eq[k + 1] - eq[k]);
+              xe.push(x);
+              ye.push(X[k] + ((x - T[k]) * (X[k + 1] - X[k])) / (T[k + 1] - T[k]));
+            }
+          }
+        } else ({ xe, ye } = chercheMinMax(T, X, N, mode === ENV_MODES.MAX));
+        if (xe.length <= 3) return Float64Array.from(X.subarray(0, N));
+        return chercheEnveloppe(T, N, xe, ye);
+      }
+      case 'HARM': {
+        if (!X) return out;
+        const s = fourier(0, N - 1, maxi, T, X, 'spectre');
+        const nf = s.nbreF;
+        let debut = Math.round(this.ev(n.extra[0]!, p, 0));
+        let fin = Math.round(this.ev(n.extra[1]!, p, 0));
+        if (!Number.isFinite(debut) || !Number.isFinite(fin)) debut = fin = 1;
+        const raie = getFondamental(nf, s.xa);
+        const largeur = Math.trunc(raie / 16);
+        debut = debut * raie - largeur;
+        fin = fin * raie + largeur;
+        if (debut < 0) debut = 0;
+        if (fin < debut) fin = debut;
+        if (fin > nf / 2) fin = nf / 2;
+        if (debut > fin) debut = fin;
+        const re = new Float64Array(nf);
+        const im = new Float64Array(nf);
+        for (let k = debut; k <= fin; k++) {
+          re[k] = s.xr[k];
+          im[k] = s.xi[k];
+        }
+        for (let k = nf / 2 + 1; k < nf; k++) {
+          re[k] = re[nf - k];
+          im[k] = -im[nf - k];
+        }
+        return fourierInverse(N, nf, 0, s.periode, T, re, im, 'spectre');
+      }
+      case 'FILTRE': {
+        // G(f) évaluée en complexe pour chaque fréquence
+        const G = (f: number): [number, number] => {
+          const avant = this.surcharge;
+          this.surcharge = new Map(avant ?? []);
+          this.surcharge.set(SYMBOLE_FREQUENCE.id, f);
+          try {
+            return this.evC(n.arg!, p, 0);
+          } finally {
+            this.surcharge = avant;
+          }
+        };
+        let nf: number, periode: number, re: Float64Array, im: Float64Array;
+        if (X) {
+          const s = fourier(0, N - 1, maxi, T, X, 'spectre');
+          nf = s.nbreF;
+          periode = s.periode;
+          re = new Float64Array(nf);
+          im = new Float64Array(nf);
+          for (let k = 0; k <= nf / 2; k++) {
+            const [a, b] = G(s.f[k]);
+            const x = s.xr[k], y = s.xi[k];
+            re[k] = a * x - b * y;
+            im[k] = a * y + b * x;
+            if (k === 0 && !(Number.isFinite(re[0]) && Number.isFinite(im[0]))) re[0] = im[0] = 0;
+          }
+        } else {
+          // définition du filtre : réponse impulsionnelle
+          periode = ((T[N - 1] - T[0]) / (N - 1)) * N;
+          nf = puiss2Sup(N);
+          re = new Float64Array(nf);
+          im = new Float64Array(nf);
+          for (let k = 0; k <= nf / 2; k++) {
+            [re[k], im[k]] = G(k / periode);
+            if (k === 0 && !(Number.isFinite(re[0]) && Number.isFinite(im[0]))) re[0] = im[0] = 0;
+          }
+        }
+        for (let k = nf / 2 + 1; k < nf; k++) {
+          re[k] = re[nf - k];
+          im[k] = -im[nf - k];
+        }
+        return fourierInverse(N, nf, 0, periode, T, re, im, 'spectre');
+      }
+    }
+    return out;
+  }
+
   /**
    * EFF, FREQ et PHASE (constNum de genere.pas) : calcul sur un nombre entier de périodes
    * repérées par les passages au seuil (milieu entre min et max par défaut).
@@ -1139,6 +1296,10 @@ export class Workspace {
         return this.serieCache(n, p, () => Float64Array.of(this.position(n, p)))[0];
       case 'SOLVE':
         return this.solveur(n, p, i);
+      case 'CORR': case 'ENV': case 'HARM': case 'FILTRE': {
+        const col = this.serieCache(n, p, () => this.colonneFourier(n, p));
+        return i >= 0 && i < col.length ? col[i] : NaN;
+      }
       case 'PENTE': case 'ORIGINE': {
         const x = d.vars.get(n.vx!.id);
         const y = d.vars.get(n.vy!.id);

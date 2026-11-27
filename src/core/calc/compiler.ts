@@ -45,7 +45,13 @@ export type GlbCode =
   | 'DIFF' | 'DIFF2' | 'INTG' | 'INTGDEF' | 'AIRE' | 'PENTE' | 'ORIGINE'
   | 'CRENEAU' | 'TRIANGLE' | 'BITRAND' | 'CNP' | 'BESSEL'
   | 'GAUSS' | 'BINOM' | 'POISSON' | 'MODUL'
-  | 'INIT' | 'EFF' | 'FREQ' | 'PHASE' | 'POS' | 'SOLVE';
+  | 'INIT' | 'EFF' | 'FREQ' | 'PHASE' | 'POS' | 'SOLVE'
+  | 'CORR' | 'ENV' | 'HARM' | 'FILTRE';
+
+/** Fréquence f, utilisable dans la fonction de transfert de filtre(x, G(f)) */
+export const SYMBOLE_FREQUENCE: SymbolRef = { nom: 'f', genre: 'variable', id: 2_000_000 };
+/** Modes de env(x, mode) */
+export const ENV_MODES = { MAX: 0, MIN: 1, FFT: 2, EQU: 3 } as const;
 
 /** Modes de POS(x, équation, mode) et ENV */
 export const POS_MODES = ['', 'UP', 'DOWN', 'MIN', 'MAX'] as const;
@@ -84,6 +90,7 @@ const ER = {
   varAttendue: 'Variable attendue',
   reel: 'Complexes non permis ici',
   fonctNonCpx: 'Fonction non permise avec les complexes',
+  isole: 'Cette fonction doit être seule dans l\'expression',
   exposantCpx: 'Exposant non entier avec les complexes',
   paramSolve: 'Syntaxe : solve(équation, mini, maxi)',
   pasEncore: "Fonction pas encore disponible dans la version web : ",
@@ -143,6 +150,8 @@ export function compile(expression: string, ctx: CompileContext): Compiled {
   let dansCrochets = 0;
   let aleatoire = false;
   let dansSolve = 0;
+  let dansFiltre = 0;
+  let profondeurGlb = 0;
   const depend = new Set<number>();
 
   const cur = (): string => cc;
@@ -312,6 +321,7 @@ export function compile(expression: string, ctx: CompileContext): Compiled {
     }
     let s = ctx.resolve(nom);
     if (!s && ctx.self && ctx.self.nom === nom && (cc === '[' || cc === ')' || dansSolve > 0)) s = ctx.self;
+    if (!s && dansFiltre > 0 && nom === SYMBOLE_FREQUENCE.nom) s = SYMBOLE_FREQUENCE;
     if (!s && ctx.creerParametre && !nom.includes("'")) s = ctx.creerParametre(nom);
     if (!s) throw new CompileError(ER.varInconnue + nom, pos, nom.length);
     depend.add(s.id);
@@ -455,6 +465,67 @@ export function compile(expression: string, ctx: CompileContext): Compiled {
         exigeParF();
         if (!ctx.self) throw new CompileError(ER.paramSolve, pos, 5);
         return { k: 'glb', code, arg: eq, vx: null, vy: ctx.self, extra: [mini, maxi] };
+      }
+      case 'CORR': {
+        // corr(y,x) : intercorrélation (autocorrélation si y=x)
+        identSuivant();
+        exigeParO();
+        const vy = lireGrandeur();
+        exigeVirgule();
+        const vx = lireGrandeur();
+        exigeParF();
+        return { k: 'glb', code, arg: null, vx, vy, extra: [] };
+      }
+      case 'ENV': {
+        // env(x) env(x,max|min|fft) env(x, équation)
+        identSuivant();
+        exigeParO();
+        const vx = lireGrandeur();
+        let mode: number = ENV_MODES.MAX;
+        let eq: Node | null = null;
+        if (isVirgule()) {
+          const m = ident.toUpperCase();
+          if ((m === 'MAX' || m === 'MAXI' || m === 'MIN' || m === 'MINI' || m === 'FFT') && !ctx.resolve(ident)) {
+            mode = m === 'FFT' ? ENV_MODES.FFT : m.startsWith('MIN') ? ENV_MODES.MIN : ENV_MODES.MAX;
+            identSuivant();
+          } else {
+            eq = analyseExpression();
+            if (isSuite('=')) eq = { k: 'op', op: '-', l: eq, r: analyseExpression() };
+            mode = ENV_MODES.EQU;
+          }
+        }
+        exigeParF();
+        return { k: 'glb', code, arg: eq, vx, vy: null, extra: [{ k: 'num', v: mode }] };
+      }
+      case 'HARM': {
+        // harm(x, premier, dernier) : harmoniques de rang premier à dernier
+        identSuivant();
+        exigeParO();
+        const vx = lireGrandeur();
+        exigeVirgule();
+        const a = analyseExpression();
+        exigeVirgule();
+        const b = analyseExpression();
+        exigeParF();
+        return { k: 'glb', code, arg: null, vx, vy: null, extra: [a, b] };
+      }
+      case 'FILTRE': {
+        // filtre(x, G(f)) : filtrage de x ; filtre(G(f)) : réponse impulsionnelle du filtre
+        identSuivant();
+        exigeParO();
+        let vx: SymbolRef | null = null;
+        // « filtre(x, … » : x suivi d'une virgule
+        let k = p - 1;
+        while (k < chars.length && chars[k] !== ',' && chars[k] !== '(' && chars[k] !== ')') k++;
+        if (chars[k] === ',' && ctx.resolve(ident)) {
+          vx = lireGrandeur();
+          exigeVirgule();
+        }
+        dansFiltre++;
+        const g = analyseExpression();
+        dansFiltre--;
+        exigeParF();
+        return { k: 'glb', code, arg: g, vx, vy: null, extra: [] };
       }
       case 'INTG' as GlbCode: {
         identSuivant();
@@ -631,6 +702,7 @@ export function compile(expression: string, ctx: CompileContext): Compiled {
   const ast = analyseExpression();
   if (ident !== '') throw new CompileError(ER.caracInterdit + ' : ' + ident, identPos, ident.length);
   verifierComplexes(ast, !!ctx.complexePermis);
+  verifierIsolees(ast);
   return { ast, depend, genre: genreDe(ast), aleatoire };
 }
 
@@ -647,6 +719,23 @@ export function contientJ(n: Node): boolean {
     case 'idx': return (!!n.ligne && contientJ(n.ligne)) || (!!n.page && contientJ(n.page));
     default: return false;
   }
+}
+
+/** Fonctions calculées sur toute la colonne par Fourier : seules dans l'expression (erFonctionGlbIsole) */
+export const GLB_ISOLEES = new Set<GlbCode>(['CORR', 'ENV', 'HARM', 'FILTRE']);
+
+function verifierIsolees(ast: Node) {
+  const voir = (n: Node, racine: boolean) => {
+    if (n.k === 'glb' && GLB_ISOLEES.has(n.code) && !racine) throw new CompileError(ER.isole, 0);
+    switch (n.k) {
+      case 'op': voir(n.l, false); voir(n.r, false); return;
+      case 'fn': voir(n.a, false); return;
+      case 'if': voir(n.t, false); voir(n.p, false); voir(n.n, false); return;
+      case 'pw': n.tests.forEach((x) => voir(x, false)); n.values.forEach((x) => voir(x, false)); voir(n.els, false); return;
+      case 'glb': if (n.arg) voir(n.arg, false); n.extra.forEach((x) => x && voir(x, false)); return;
+    }
+  };
+  voir(ast, true);
 }
 
 /** Fonctions calculables sur un complexe (TransformeComplexe) */
@@ -681,7 +770,7 @@ function verifierComplexes(ast: Node, permis: boolean) {
         return;
       case 'if': voir(n.t, false); voir(n.p, cpx); voir(n.n, cpx); return;
       case 'pw': n.tests.forEach((x) => voir(x, false)); n.values.forEach((x) => voir(x, cpx)); voir(n.els, cpx); return;
-      case 'glb': if (n.arg) voir(n.arg, false); n.extra.forEach((x) => x && voir(x, false)); return;
+      case 'glb': if (n.arg) voir(n.arg, n.code === 'FILTRE'); n.extra.forEach((x) => x && voir(x, false)); return;
       case 'idx': if (n.ligne) voir(n.ligne, false); if (n.page) voir(n.page, false); return;
     }
   };
@@ -710,7 +799,7 @@ export function genreDe(n: Node): Genre {
           const g = n.arg ? genreDe(n.arg) : 'constanteGlb';
           return g === 'variable' ? 'constante' : 'constanteGlb';
         }
-        case 'DIFF': case 'DIFF2': case 'INTG': return 'variable';
+        case 'DIFF': case 'DIFF2': case 'INTG': case 'CORR': case 'ENV': case 'HARM': case 'FILTRE': return 'variable';
         case 'INTGDEF': return 'constante';
         case 'CRENEAU': case 'TRIANGLE': case 'BITRAND': case 'CNP': case 'BESSEL':
         case 'GAUSS': case 'BINOM': case 'POISSON': case 'MODUL':
