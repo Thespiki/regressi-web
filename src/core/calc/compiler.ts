@@ -1,0 +1,553 @@
+/**
+ * Compilateur d'expressions de Regressi.
+ * Port de Tfonction.compileF (compile.pas) : même grammaire, mêmes priorités.
+ *
+ *   expression = [+|-|NOT] terme { (+|-|OR|XOR|AND|NAND|MOD) terme }
+ *   terme      = facteur { (*|/) facteur }
+ *   facteur    = element { ^ [+|-] element }
+ *   element    = nombre[préfixe SI] | grandeur[ [indice] ] | fonction(expr)
+ *              | IF(test, expr, expr) | PIECEWISE(test, expr, ..., expr) | (expr) | pi
+ *   test       = expression [ (<|>|=|<=|>=) expression ]
+ *
+ * Le caractère « _ » termine l'expression (il introduit l'unité).
+ */
+import { FONCTIONS, FONCTIONS_ALEATOIRES, PREFIXES_SI } from './mathfn';
+
+// ---------------------------------------------------------------------------
+// Arbre
+// ---------------------------------------------------------------------------
+
+/** Genre d'une grandeur (TgenreGrandeur) — sert à décider variable / constante. */
+export type Genre = 'variable' | 'constante' | 'constanteGlb' | 'parametre';
+
+export interface SymbolRef {
+  nom: string;
+  genre: Genre;
+  /** identifiant libre pour l'évaluateur */
+  id: number;
+}
+
+export type Node =
+  | { k: 'num'; v: number }
+  | { k: 'sym'; s: SymbolRef }
+  | { k: 'ligne' } // iLigne / i entre crochets
+  | { k: 'op'; op: string; l: Node; r: Node }
+  | { k: 'fn'; name: string; a: Node }
+  | { k: 'if'; t: Node; p: Node; n: Node }
+  | { k: 'pw'; tests: Node[]; values: Node[]; els: Node }
+  | { k: 'idx'; s: SymbolRef; ligne: Node | null; page: Node | null; num: number }
+  | { k: 'incert'; s: SymbolRef }
+  | { k: 'glb'; code: GlbCode; arg: Node | null; vx: SymbolRef | null; vy: SymbolRef | null; extra: (Node | null)[] };
+
+export type GlbCode =
+  | 'MIN' | 'MAX' | 'MOY' | 'SOMME' | 'STDEV' | 'EFFTOUT'
+  | 'DIFF' | 'DIFF2' | 'INTG' | 'INTGDEF' | 'AIRE' | 'PENTE' | 'ORIGINE';
+
+/** Noms de fonctions globales reconnus par Regressi (NomFonctionGlb) — pour signaler celles pas encore portées. */
+const NOMS_GLB_REGRESSI = new Set([
+  'MIN', 'POS', 'MOYP', 'MOY', 'MOYF', 'SOMME', 'SOMMEF', 'EFF', 'EFFTOUT', 'INIT', 'FREQ', 'FREQINST', 'EFFINST',
+  'PHASE', 'STDEV', 'PENTE', 'ORIGINE', 'CNP', 'CRENEAU', 'TRIANGLE', 'BITRAND', 'FILTRE', 'ENV', 'HARM', 'CORR',
+  'SOLVE', 'DIFF', 'DIFF2', 'AIRE', 'LISSEF', 'LISSEC', 'PAGE', 'TCORR', 'PHASEC', 'INTG', 'INTGD', 'POISSON',
+  'GAUSS', 'BINOM', 'BESSEL', 'PEIGNE', 'MODUL', 'PYTHON', 'PYPARAM', 'MAX', 'MEAN', 'SUM', 'SUMF', 'MEANF',
+]);
+const ALIAS_GLB: Record<string, GlbCode> = { MEAN: 'MOY', SUM: 'SOMME' };
+
+export class CompileError extends Error {
+  constructor(message: string, public pos: number, public len = 1) {
+    super(message);
+  }
+}
+
+// Messages d'erreur (constreg.pas)
+const ER = {
+  expressionVide: 'Expression vide',
+  parO: 'Parenthèse ouvrante attendue',
+  parF: 'Parenthèse fermante attendue',
+  crochetF: 'Crochet fermant attendu',
+  virgule: 'Virgule attendue',
+  caracInterdit: 'Caractère interdit',
+  nombre: 'Nombre incorrect',
+  varInconnue: 'Grandeur inconnue : ',
+  doubleOperateur: 'Deux opérateurs à la suite : ',
+  xor: 'Opérateur interdit en dehors de IF',
+  varAttendue: 'Variable attendue',
+  reel: 'Complexes non permis ici',
+  pasEncore: "Fonction pas encore disponible dans la version web : ",
+  trop: 'Expression trop complexe',
+};
+
+// ---------------------------------------------------------------------------
+// Analyse lexicale (IdentSuivant)
+// ---------------------------------------------------------------------------
+
+const GRECQUE = 'αβγΓδΔεχζηθΘκλΛµμνξΞπΠρσΣτφΦχψΨωΩϕϑς';
+export const isLettre = (c: string) => /[a-zA-Z]/.test(c) || (c.length === 1 && GRECQUE.includes(c));
+export const isCaracGrandeur = (c: string) => isLettre(c) || c === '%' || /[0-9]/.test(c);
+const MONO = new Set(['+', '-', '*', '/', '^', '(', ')', '.', ',', '>', '<', '=', '[', ']', '≤', '≥', '·', '•', '⋅', ';']);
+const isMono = (c: string) => MONO.has(c);
+const isDigit = (c: string) => c >= '0' && c <= '9';
+
+// ---------------------------------------------------------------------------
+// Contexte de compilation
+// ---------------------------------------------------------------------------
+
+export interface CompileContext {
+  /** Recherche d'une grandeur ou d'un paramètre par son nom (sensible à la casse, comme Regressi). */
+  resolve(nom: string): SymbolRef | undefined;
+  /** Grandeur en cours de définition : utilisable seulement suivie de [ (ex. xn[i-1]) */
+  self?: SymbolRef;
+  /** Mode modélisation : un nom inconnu devient un nouveau paramètre. */
+  creerParametre?(nom: string): SymbolRef;
+}
+
+export interface Compiled {
+  ast: Node;
+  /** Grandeurs utilisées */
+  depend: Set<number>;
+  genre: Genre;
+  aleatoire: boolean;
+}
+
+export function compile(expression: string, ctx: CompileContext): Compiled {
+  // Le « _ » et la tabulation terminent l'expression (unité ensuite).
+  let end = expression.length;
+  for (let i = 0; i < expression.length; i++) {
+    if (expression[i] === '_' || expression[i] === '\t') {
+      end = i;
+      break;
+    }
+  }
+  const src = expression.slice(0, end);
+  const chars = Array.from(src);
+  let p = 0; // prochain caractère
+  let cc = ''; // caractère courant
+  let ident = '';
+  let identPos = 0;
+  let testEnCours = false;
+  let dansCrochets = 0;
+  let aleatoire = false;
+  const depend = new Set<number>();
+
+  const csuivant = () => {
+    cc = p < chars.length ? chars[p++] : '';
+  };
+
+  const identSuivant = () => {
+    while (cc === ' ') csuivant();
+    identPos = p - 1;
+    if (cc === '') {
+      ident = '';
+      return;
+    }
+    if (isMono(cc)) {
+      ident = cc;
+      csuivant();
+      if ((ident === '<' || ident === '>') && cc === '=') {
+        ident = ident === '<' ? '≤' : '≥';
+        csuivant();
+      }
+      return;
+    }
+    if (isLettre(cc)) {
+      ident = '';
+      while (cc !== '' && isCaracGrandeur(cc)) {
+        ident += cc;
+        csuivant();
+      }
+      // x' x'' x" : réservés aux équations différentielles
+      for (let k = 0; k < 2 && cc === "'"; k++) {
+        ident += cc;
+        csuivant();
+      }
+      if (cc === '"') {
+        ident += cc;
+        csuivant();
+      }
+      return;
+    }
+    if (isDigit(cc) || cc === '.') {
+      lireNombre();
+      return;
+    }
+    if (cc === '$') {
+      // opérateur logique entouré de $ (forme interne de Regressi)
+      ident = '';
+      csuivant();
+      while (cc !== '' && cc !== '$') {
+        ident += cc;
+        csuivant();
+      }
+      ident = ident.toUpperCase();
+      csuivant();
+      return;
+    }
+    throw new CompileError(ER.caracInterdit, identPos);
+  };
+
+  const lireNombre = () => {
+    let s = '';
+    const lireEntier = () => {
+      while (isDigit(cc)) {
+        s += cc;
+        csuivant();
+      }
+    };
+    if (cc === '.') s += '0';
+    else lireEntier();
+    if (cc === '.') {
+      s += cc;
+      csuivant();
+      lireEntier();
+    }
+    if (cc === 'e' || cc === 'E') {
+      s += 'E';
+      csuivant();
+      if (cc === '+' || cc === '-') {
+        s += cc;
+        csuivant();
+      }
+      const avant = s.length;
+      lireEntier();
+      if (s.length === avant) s += '0'; // « 1.55E » toléré (présent dans un exemple officiel)
+    } else if (cc in PREFIXES_SI) {
+      const f = PREFIXES_SI[cc];
+      csuivant();
+      ident = String(Number(s) * f);
+      return;
+    }
+    ident = s;
+  };
+
+  const getOperateur = (): string => {
+    if (ident.length === 1 && isMono(ident)) {
+      if (ident === '·' || ident === '•' || ident === '⋅') return '*';
+      return ident;
+    }
+    const u = ident.toUpperCase();
+    const op = u === 'XOR' ? 'X' : u === 'AND' ? 'A' : u === 'OR' ? 'O' : u === 'MOD' ? 'M' : u === 'NAND' ? 'N' : '';
+    if ((op === '<' || op === '>' || op === '≤' || op === '≥') && !testEnCours) throw new CompileError(ER.xor, identPos);
+    return op;
+  };
+
+  const isSuite = (c: string) => {
+    if (ident === c) {
+      identSuivant();
+      return true;
+    }
+    return false;
+  };
+  const isVirgule = () => {
+    if (ident === ',' || ident === ';') {
+      identSuivant();
+      return true;
+    }
+    return false;
+  };
+  const exigeParO = () => {
+    if (!isSuite('(')) throw new CompileError(ER.parO, identPos);
+  };
+  const exigeParF = () => {
+    if (!isSuite(')')) throw new CompileError(ER.parF, identPos);
+  };
+  const exigeVirgule = () => {
+    if (!isVirgule()) throw new CompileError(ER.virgule, identPos);
+  };
+
+  let profondeur = 0;
+
+  const E = (): Node => {
+    if (isSuite('(')) {
+      const n = testEnCours ? analyseTest() : analyseExpression();
+      exigeParF();
+      return n;
+    }
+    throw new CompileError(ident === '' ? ER.expressionVide : ER.caracInterdit, identPos);
+  };
+
+  const analyseTest = (): Node => {
+    const t1 = analyseExpression();
+    const c = ident;
+    if (c === '<' || c === '>' || c === '=' || c === '≤' || c === '≥') {
+      identSuivant();
+      const t2 = analyseExpression();
+      return { k: 'op', op: c, l: t1, r: t2 };
+    }
+    return t1;
+  };
+
+  const lireGrandeur = (): SymbolRef => {
+    const s = ctx.resolve(ident);
+    if (!s) throw new CompileError(ER.varAttendue, identPos, ident.length);
+    depend.add(s.id);
+    identSuivant();
+    return s;
+  };
+
+  const chercheGrandeur = (): Node => {
+    const nom = ident;
+    const pos = identPos;
+    if (nom === 'iLigne' || (nom === 'i' && dansCrochets > 0 && !ctx.resolve('i'))) {
+      identSuivant();
+      return { k: 'ligne' };
+    }
+    let s = ctx.resolve(nom);
+    if (!s && ctx.self && ctx.self.nom === nom && (cc === '[' || cc === ')')) s = ctx.self;
+    if (!s && ctx.creerParametre && !nom.includes("'")) s = ctx.creerParametre(nom);
+    if (!s) throw new CompileError(ER.varInconnue + nom, pos, nom.length);
+    depend.add(s.id);
+    identSuivant();
+    if (ident === '[') {
+      identSuivant();
+      dansCrochets++;
+      const e1 = analyseExpression();
+      dansCrochets--;
+      if (isSuite(']')) {
+        if (s.genre === 'variable') {
+          if (e1.k === 'num') return { k: 'idx', s, ligne: null, page: null, num: Math.round(e1.v) };
+          return { k: 'idx', s, ligne: e1, page: null, num: 0 };
+        }
+        // constante ou paramètre : l'indice est un numéro de page
+        if (e1.k === 'num') return { k: 'idx', s, ligne: null, page: null, num: e1.v };
+        return { k: 'idx', s, ligne: e1, page: null, num: 0 };
+      }
+      if (isSuite(',')) {
+        // g[page, ligne]
+        dansCrochets++;
+        const e2 = analyseExpression();
+        dansCrochets--;
+        if (!isSuite(']')) throw new CompileError(ER.crochetF, identPos);
+        return { k: 'idx', s, ligne: e2, page: e1, num: 0 };
+      }
+      throw new CompileError(ER.crochetF, identPos);
+    }
+    return { k: 'sym', s };
+  };
+
+  const chercheFonctionGlb = (nomMaj: string): Node | null => {
+    const code = ALIAS_GLB[nomMaj] ?? (nomMaj as GlbCode);
+    const pos = identPos;
+    switch (code) {
+      case 'MIN': case 'MAX': case 'MOY': case 'SOMME': case 'STDEV': case 'EFFTOUT': {
+        identSuivant();
+        exigeParO();
+        const a = analyseExpression();
+        exigeParF();
+        return { k: 'glb', code, arg: a, vx: null, vy: null, extra: [] };
+      }
+      case 'DIFF': case 'DIFF2': case 'AIRE': case 'PENTE': case 'ORIGINE': {
+        identSuivant();
+        exigeParO();
+        const vy = lireGrandeur();
+        exigeVirgule();
+        const vx = lireGrandeur();
+        if (code === 'DIFF' && isSuite(',')) {
+          // diff(y,x,ordre,N) : options de dérivation, ignorées pour l'instant
+          analyseExpression();
+          exigeVirgule();
+          analyseExpression();
+        }
+        exigeParF();
+        return { k: 'glb', code, arg: null, vx, vy, extra: [] };
+      }
+      case 'INTG' as GlbCode: {
+        identSuivant();
+        exigeParO();
+        const f = analyseExpression();
+        exigeVirgule();
+        const vx = lireGrandeur();
+        if (isVirgule()) {
+          const a = analyseExpression();
+          exigeVirgule();
+          const b = analyseExpression();
+          exigeParF();
+          return { k: 'glb', code: 'INTGDEF', arg: f, vx, vy: null, extra: [a, b] };
+        }
+        exigeParF();
+        return { k: 'glb', code: 'INTG', arg: f, vx, vy: null, extra: [] };
+      }
+    }
+    if (NOMS_GLB_REGRESSI.has(nomMaj)) throw new CompileError(ER.pasEncore + nomMaj, pos, nomMaj.length);
+    return null;
+  };
+
+  const analyseElement = (): Node => {
+    if (++profondeur > 400) throw new CompileError(ER.trop, identPos);
+    try {
+      if (ident === '') throw new CompileError(ER.expressionVide, identPos);
+      if (isLettre(ident[0])) {
+        if (ident === 'π' || ident === 'Π' || ident === 'pi' || ident === 'Pi') {
+          identSuivant();
+          return { k: 'num', v: Math.PI };
+        }
+        if (ident === 'j') throw new CompileError(ER.reel, identPos);
+        const maj = ident.toUpperCase();
+        // d(y)/d(x)
+        if (ident === 'd' && cc === '(' && !ctx.resolve('d')) {
+          identSuivant();
+          exigeParO();
+          const vy = lireGrandeur();
+          exigeParF();
+          if (!isSuite('/')) throw new CompileError(ER.virgule, identPos);
+          if (!isSuite('d')) throw new CompileError(ER.virgule, identPos);
+          exigeParO();
+          const vx = lireGrandeur();
+          exigeParF();
+          return { k: 'glb', code: 'DIFF', arg: null, vx, vy, extra: [] };
+        }
+        if (ident === 'u' && cc === '(') {
+          identSuivant();
+          exigeParO();
+          const n = analyseExpression();
+          exigeParF();
+          if (n.k !== 'sym') throw new CompileError('Syntaxe : u(grandeur)', identPos);
+          return { k: 'incert', s: n.s };
+        }
+        // Regressi exige « nom( » ; on tolère « nom (x) » (ex. « not (x) » dans un exemple officiel)
+        let k = p - 1;
+        while (k < chars.length && chars[k] === ' ') k++;
+        const parSuit = chars[k] === '(';
+        if (parSuit && maj in FONCTIONS) {
+          identSuivant();
+          if (FONCTIONS_ALEATOIRES.has(maj)) aleatoire = true;
+          const a = E();
+          return { k: 'fn', name: maj, a };
+        }
+        if (parSuit || cc === '') {
+          const g = chercheFonctionGlb(maj);
+          if (g) return g;
+        }
+        if (maj === 'IF' || maj === 'SI') {
+          identSuivant();
+          exigeParO();
+          const sauve = testEnCours;
+          testEnCours = true;
+          const t = analyseTest();
+          testEnCours = sauve;
+          exigeVirgule();
+          const pp = analyseExpression();
+          exigeVirgule();
+          const nn = analyseExpression();
+          exigeParF();
+          return { k: 'if', t, p: pp, n: nn };
+        }
+        if (maj === 'PIECEWISE') {
+          identSuivant();
+          exigeParO();
+          const tests: Node[] = [];
+          const values: Node[] = [];
+          for (;;) {
+            const sauve = testEnCours;
+            testEnCours = true;
+            const t = analyseTest();
+            testEnCours = sauve;
+            if (ident === ')') {
+              // dernier élément : le « sinon »
+              identSuivant();
+              return { k: 'pw', tests, values, els: t };
+            }
+            exigeVirgule();
+            const v = analyseExpression();
+            tests.push(t);
+            values.push(v);
+            exigeVirgule();
+          }
+        }
+        return chercheGrandeur();
+      }
+      if (isDigit(ident[0]) || ident[0] === '.') {
+        const v = Number(ident);
+        if (!Number.isFinite(v)) throw new CompileError(ER.nombre, identPos);
+        identSuivant();
+        return { k: 'num', v };
+      }
+      return E();
+    } finally {
+      profondeur--;
+    }
+  };
+
+  const analyseFacteur = (): Node => {
+    let n = analyseElement();
+    while (getOperateur() === '^') {
+      identSuivant();
+      let signe = '+';
+      const c = getOperateur();
+      if (c === '+' || c === '-') {
+        signe = c;
+        identSuivant();
+      }
+      let e = analyseElement();
+      if (signe === '-') e = e.k === 'num' ? { k: 'num', v: -e.v } : { k: 'fn', name: 'OPP', a: e };
+      n = e.k === 'num' && e.v === 2 ? { k: 'fn', name: 'SQR', a: n } : { k: 'op', op: '^', l: n, r: e };
+    }
+    return n;
+  };
+
+  const analyseTerme = (): Node => {
+    let n = analyseFacteur();
+    let c = getOperateur();
+    while (c === '*' || c === '/') {
+      identSuivant();
+      const c2 = getOperateur();
+      if (['+', '-', '*', '/', ',', '=', '>', '<'].includes(c2)) throw new CompileError(ER.doubleOperateur + c + c2, identPos);
+      const r = analyseFacteur();
+      n = { k: 'op', op: c, l: n, r };
+      c = getOperateur();
+    }
+    return n;
+  };
+
+  const analyseExpression = (): Node => {
+    let c = getOperateur();
+    if (c === '+' || c === '-' || c === 'N') identSuivant();
+    else c = '+';
+    let n = analyseTerme();
+    if (c === '-') n = n.k === 'num' ? { k: 'num', v: -n.v } : { k: 'fn', name: 'OPP', a: n };
+    else if (c === 'N') n = { k: 'fn', name: 'NOT', a: n };
+    c = getOperateur();
+    while (['+', '-', 'O', 'X', 'A', 'M', 'N'].includes(c)) {
+      identSuivant();
+      const r = analyseTerme();
+      n = { k: 'op', op: c, l: n, r };
+      c = getOperateur();
+    }
+    return n;
+  };
+
+  // --- départ
+  if (src.trim() === '') throw new CompileError(ER.expressionVide, 0);
+  csuivant();
+  identSuivant();
+  const ast = analyseExpression();
+  if (ident !== '') throw new CompileError(ER.caracInterdit + ' : ' + ident, identPos, ident.length);
+  return { ast, depend, genre: genreDe(ast), aleatoire };
+}
+
+/** Port de Tfonction.genreFonction : variable > constante (par page) > constante globale. */
+export function genreDe(n: Node): Genre {
+  const max = (...g: Genre[]): Genre =>
+    g.includes('variable') ? 'variable' : g.some((x) => x === 'constante' || x === 'parametre') ? 'constante' : 'constanteGlb';
+  switch (n.k) {
+    case 'num': return 'constanteGlb';
+    case 'ligne': return 'variable';
+    case 'sym': return n.s.genre === 'parametre' ? 'constante' : n.s.genre;
+    case 'incert': return n.s.genre === 'parametre' ? 'constante' : n.s.genre;
+    case 'op': return max(genreDe(n.l), genreDe(n.r));
+    case 'fn': return genreDe(n.a);
+    case 'if': return max(genreDe(n.t), genreDe(n.p), genreDe(n.n));
+    case 'pw': return max(...n.tests.map(genreDe), ...n.values.map(genreDe), genreDe(n.els));
+    case 'idx':
+      if (n.s.genre === 'variable') return n.ligne ? max('constante', genreDe(n.ligne)) : 'constante';
+      return 'constanteGlb';
+    case 'glb':
+      switch (n.code) {
+        case 'MIN': case 'MAX': case 'MOY': case 'SOMME': case 'STDEV': case 'EFFTOUT': {
+          const g = n.arg ? genreDe(n.arg) : 'constanteGlb';
+          return g === 'variable' ? 'constante' : 'constanteGlb';
+        }
+        case 'DIFF': case 'DIFF2': case 'INTG': return 'variable';
+        case 'INTGDEF': return 'constante';
+        default: return 'constante';
+      }
+  }
+}
