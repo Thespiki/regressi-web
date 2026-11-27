@@ -159,3 +159,8 @@ textarea.memo { flex: 1; border: none; resize: none; font-family: 'Segoe UI', sy
   .grille-zone { overflow: visible !important; position: static !important; }
   table.grille thead th { position: static !important; }
 }
+
+/* Calcul de page */
+.page-calc fieldset { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
+.page-calc .col { display: flex; flex-direction: column; gap: 2px; }
+.page-calc .rouge { color: #b00020; }

@@ -166,7 +166,7 @@ export class Modelisation {
       const resteBrut = t.slice(i, posEgal);
       if (/\[i\]/.test(resteBrut)) {
         this.erreurs.push({
-          ligne: n, message: "Modélisation par la méthode d'Euler : pas encore disponible dans la version web", pos: 0, len: posEgal,
+          ligne: n, message: "Modèle incorrect : un modèle x[i]=… par la méthode d'Euler se traite dans la fenêtre Graphe Euler", pos: 0, len: posEgal,
         });
         return;
       }

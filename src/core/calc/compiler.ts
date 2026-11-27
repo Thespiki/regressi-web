@@ -54,6 +54,8 @@ export type GlbCode =
 export const SYMBOLE_FREQUENCE: SymbolRef = { nom: 'f', genre: 'variable', id: 2_000_000 };
 /** Variable muette de intgd(x, a, b, f(x)) (gMuette) */
 export const ID_MUETTE = 2_000_001;
+/** page(n) du calcul entre pages : symbole ID_PAGE + n */
+export const ID_PAGE = 3_000_000;
 /** Modes de env(x, mode) */
 export const ENV_MODES = { MAX: 0, MIN: 1, FFT: 2, EQU: 3 } as const;
 
@@ -127,6 +129,8 @@ export interface CompileContext {
   creerParametre?(nom: string): SymbolRef;
   /** Nombres complexes permis sans abs/arg/re/im (définition de filtre) */
   complexePermis?: boolean;
+  /** Calcul entre pages : page(n) permise */
+  fonctionPage?: boolean;
   /** Dans une boucle « for i:=… », i seul désigne l'indice de ligne */
   indiceLibre?: boolean;
 }
@@ -614,7 +618,17 @@ export function compile(expression: string, ctx: CompileContext): Compiled {
         return { k: 'glb', code: 'INTG', arg: f, vx, vy: null, extra: [] };
       }
     }
-    if (nomMaj === 'PAGE') throw new CompileError(ER.page, pos, 4);
+    if (nomMaj === 'PAGE') {
+      // page(n) : valeur de la grandeur sur la page n (Pages > Calculer page)
+      if (!ctx.fonctionPage) throw new CompileError(ER.page, pos, 4);
+      identSuivant();
+      exigeParO();
+      const e = analyseExpression();
+      exigeParF();
+      if (e.k !== 'num' || !(e.v >= 1)) throw new CompileError('page(n) : n doit être un numéro de page', pos, 4);
+      const n = Math.round(e.v);
+      return { k: 'sym', s: { nom: 'page' + n, genre: 'constanteGlb', id: ID_PAGE + n } };
+    }
     if (NOMS_GLB_REGRESSI.has(nomMaj)) throw new CompileError(ER.pasEncore + nomMaj, pos, nomMaj.length);
     return null;
   };

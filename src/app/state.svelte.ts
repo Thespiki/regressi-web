@@ -7,6 +7,7 @@ import { colonnesPourDocument, documentDepuisTableau, lireTableau } from '../cor
 import { Workspace } from '../core/calc/workspace';
 import { readRw3, writeRw3 } from '../core/rw3/document';
 import { Modelisation, type CalculPage } from '../core/modele/modelisation';
+import { calculerPage, type CalculPageMode } from '../core/pagecalc';
 
 export type Fenetre = 'grandeurs' | 'graphe' | 'fourier' | 'statistique' | 'grapheParam' | 'grapheEuler' | 'graphe3D';
 export type OngletGrandeurs = 'parametres' | 'tableau' | 'expressions';
@@ -225,6 +226,16 @@ class AppState {
     this.doc.pages.splice(Math.min(s.indice, this.doc.pages.length), 0, s.page);
     this.pageSupprimee = null;
     this.pagesModifiees(s.indice);
+  }
+
+  /** Pages > Nouvelle > Calculer page ; renvoie un message d'erreur, ou null si la page est créée */
+  calculerNouvellePage(mode: CalculPageMode, expression: string): string | null {
+    if (!this.doc || !this.ws) return 'Pas de document';
+    const r = calculerPage(this.doc, this.ws, mode, expression);
+    if (typeof r === 'string') return r;
+    this.pagesModifiees(ajouterPage(this.doc, r));
+    this.info(`Page ${this.page + 1} calculée : ${r.commentaire}`);
+    return null;
   }
 
   grouperLesPages() {

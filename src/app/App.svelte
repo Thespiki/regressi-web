@@ -18,6 +18,7 @@
   import AcqArduino from './acquisition/AcqArduino.svelte';
   import Simulation from './acquisition/Simulation.svelte';
   import { viderFile } from './rapport';
+  import { CALCULS_PAGE, type CalculPageMode } from '../core/pagecalc';
 
   let dialogueClavier = $state(false);
   let dialogueRapport = $state(false);
@@ -31,6 +32,10 @@
   let dialogueColler = $state<{ titre: string; action: (t: string) => void } | null>(null);
   let texteColle = $state('');
   let dialogueTri = $state(false);
+  let dialoguePageCalc = $state(false);
+  let modePageCalc = $state<CalculPageMode>(1);
+  let exprPageCalc = $state('');
+  let erreurPageCalc = $state('');
   let nomTri = $state('');
 
   async function coller(titre: string, action: (t: string) => void) {
@@ -200,7 +205,7 @@
           sous: [
             { label: 'Créer page vierge', action: () => app.nouvellePageVierge(), inactif: !ouvert },
             { label: 'Recopier page', action: () => app.recopierPageCourante(), inactif: !ouvert },
-            { label: 'Calculer page', action: nd('Calculer page') },
+            { label: 'Calculer page', action: () => { erreurPageCalc = ''; dialoguePageCalc = true; }, inactif: !ouvert },
             { label: 'Presse-papiers', action: () => coller('Nouvelle page : collez le tableau de valeurs', (t) => app.collerPage(t)), inactif: !ouvert },
             { label: 'Distribuer', action: nd('Distribuer') },
           ],
@@ -409,6 +414,35 @@
       <div class="pied">
         <button onclick={() => { dialogueTri = false; app.trierLesPages(nomTri); }}>OK</button>
         <button onclick={() => (dialogueTri = false)}>Annuler</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+{#if dialoguePageCalc}
+  <div class="voile" role="presentation">
+    <div class="dialogue" role="dialog" aria-label="Création d'une page calculée">
+      <div class="titre">Création d'une page calculée</div>
+      <div class="corps page-calc">
+        <fieldset>
+          <legend>Type de calcul</legend>
+          {#each CALCULS_PAGE as c, k}
+            <label><input type="radio" name="pagecalc" value={k} bind:group={modePageCalc} /> {c}</label>
+          {/each}
+        </fieldset>
+        {#if modePageCalc === 5}
+          <label class="col">Expression de la nouvelle page, par exemple page(2)-page(1)
+            <input bind:value={exprPageCalc} spellcheck="false" />
+          </label>
+          <div class="note">page(n) est la valeur de chaque variable sur la page n, à la même valeur de {app.doc?.variables[0]?.nom ?? 'la première variable'}.</div>
+        {:else}
+          <div class="note">Calcul sur toutes les pages expérimentales, aux valeurs de {app.doc?.variables[0]?.nom ?? 'la première variable'} communes à toutes.</div>
+        {/if}
+        {#if erreurPageCalc}<div class="rouge">{erreurPageCalc}</div>{/if}
+      </div>
+      <div class="pied">
+        <button onclick={() => { const e = app.calculerNouvellePage(modePageCalc, exprPageCalc); if (e) erreurPageCalc = e; else dialoguePageCalc = false; }}>OK</button>
+        <button onclick={() => (dialoguePageCalc = false)}>Abandon</button>
       </div>
     </div>
   </div>
