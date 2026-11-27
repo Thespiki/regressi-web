@@ -17,6 +17,7 @@
   import DialoguesPages from './DialoguesPages.svelte';
   import AcqSon from './acquisition/AcqSon.svelte';
   import AcqArduino from './acquisition/AcqArduino.svelte';
+  import AcqOscillo from './acquisition/AcqOscillo.svelte';
   import Simulation from './acquisition/Simulation.svelte';
   import { viderFile } from './rapport';
   import { CALCULS_PAGE, type CalculPageMode } from '../core/pagecalc';
@@ -25,7 +26,7 @@
 
   let dialogueClavier = $state(false);
   let dialogueRapport = $state(false);
-  let dialogueAcq = $state<'son' | 'arduino-temps' | 'arduino-point' | 'simulation' | null>(null);
+  let dialogueAcq = $state<'son' | 'arduino-temps' | 'arduino-point' | 'oscillo' | 'simulation' | null>(null);
   /** Nouveau document : on prévient si le document ouvert n'est pas enregistré (verifSauve) */
   function nouveauAcq(d: NonNullable<typeof dialogueAcq>) {
     if (app.modifie && !confirm('Le document ouvert a été modifié et pas enregistré. Le remplacer quand même ?')) return;
@@ -188,10 +189,10 @@
             {
               label: 'Arduino/micro:bit',
               sous: [
-                { label: 'Oscilloscope', action: nd('Oscilloscope Arduino') },
+                { label: 'Oscilloscope', action: () => nouveauAcq('oscillo') },
                 { label: 'Acq. temporelle lente', action: () => nouveauAcq('arduino-temps') },
                 { label: 'Point par point', action: () => nouveauAcq('arduino-point') },
-                { label: 'Wifi', action: nd('Arduino Wifi') },
+                { label: 'Wifi', action: () => app.info('Wifi : Regressi dialogue avec la carte en UDP, ce qu’un navigateur ne permet pas. Reliez la carte par câble USB (Arduino > Temps, Point par point ou Oscilloscope).', 'erreur') },
               ],
             },
             { label: 'Son', action: () => nouveauAcq('son') },
@@ -536,6 +537,8 @@
   <AcqSon fermer={() => (dialogueAcq = null)} />
 {:else if dialogueAcq === 'arduino-temps' || dialogueAcq === 'arduino-point'}
   <AcqArduino fermer={() => (dialogueAcq = null)} modeInitial={dialogueAcq === 'arduino-point' ? 'point' : 'temps'} />
+{:else if dialogueAcq === 'oscillo'}
+  <AcqOscillo fermer={() => (dialogueAcq = null)} />
 {:else if dialogueAcq === 'simulation'}
   <Simulation fermer={() => (dialogueAcq = null)} />
 {/if}
@@ -570,6 +573,7 @@
         <button onclick={() => { dialogueAcquisition = false; nouveauAcq('son'); }}>Son (microphone)</button>
         <button onclick={() => { dialogueAcquisition = false; nouveauAcq('arduino-temps'); }}>Arduino : en fonction du temps</button>
         <button onclick={() => { dialogueAcquisition = false; nouveauAcq('arduino-point'); }}>Arduino : point par point</button>
+        <button onclick={() => { dialogueAcquisition = false; nouveauAcq('oscillo'); }}>Arduino : oscilloscope</button>
         <button onclick={() => { dialogueAcquisition = false; nouveauAcq('simulation'); }}>Simulation</button>
       </div>
       <div class="pied"><button onclick={() => (dialogueAcquisition = false)}>Fermer</button></div>

@@ -681,6 +681,25 @@ class AppState {
     this.info(`Page ${this.page + 1} ajoutée (${cols[0]?.length ?? 0} lignes)`);
   }
 
+  /**
+   * Fin d'une acquisition (FormDDE.ImporteDonnees / AjouteDonnees) : nouvelle page si le document
+   * ouvert a les mêmes variables, sinon nouveau document
+   */
+  recevoirAcquisition(t: { noms: string[]; unites: string[]; colonnes: number[][] }, nom: string) {
+    const exp = this.doc ? this.doc.variables.filter((v) => v.genreC === 0) : [];
+    const memes = !!this.doc && exp.length === t.noms.length && exp.every((v) => t.noms.includes(v.nom));
+    const cols = memes ? colonnesPourDocument(this.doc!, t) : null;
+    if (this.doc && cols) {
+      this.pagesModifiees(ajouterPage(this.doc, pageDepuisColonnes(this.doc, this.page, cols)));
+      this.info(`Acquisition ajoutée en page ${this.page + 1}`);
+    } else {
+      this.charger(documentDepuisTableau(t), nom);
+      this.fileHandle = null;
+      this.modifie = true;
+    }
+    this.fenetre = 'graphe';
+  }
+
   info(texte: string, type: 'info' | 'erreur' = 'info') {
     this.message = { texte, type };
   }

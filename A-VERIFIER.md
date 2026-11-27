@@ -62,3 +62,12 @@ ont été relevés dans Regressi 64 bits (le 27/11/2026) et sont figés dans `te
   Regressi.rw3 du répertoire temporaire) ; un très gros fichier peut dépasser la place
   disponible, il n'est alors pas sauvegardé.
 - **Fenêtre > Cascade** : sans objet dans une page web, elle revient à « Maximisé ».
+
+## Acquisition Arduino
+
+- **Oscilloscope** (Web Serial, programme oscillo.ino) : protocole repris de arduinoOscillo.pas,
+  testé sans carte (réception des lignes, conversion). À essayer avec une vraie carte Uno.
+- **Wifi** : Regressi dialogue avec la carte en UDP ; un navigateur ne peut pas ouvrir de liaison
+  UDP, ni appeler une adresse http:// locale depuis une page https://. Le menu l'explique et
+  renvoie vers la liaison USB.
+- **Interpolation sinc** de l'affichage de l'oscilloscope (option « sinc » de Regressi) : non portée.
