@@ -48,3 +48,49 @@ describe('calcul entre pages', () => {
     expect(calculerPage(doc, ws, 5, 'y')).toBeTypeOf('string');
   });
 });
+
+describe('opérations sur les pages', () => {
+  it('distribuer : chaque variable non gardée devient une page', async () => {
+    const { distribuerPages } = await import('../src/core/pages');
+    const { variablesExp } = await import('../src/core/model');
+    const doc = newDoc();
+    doc.variables.push(newGrandeur('t'), newGrandeur('u1'), newGrandeur('u2'));
+    const p = newPage(3, 3);
+    for (let i = 0; i < 3; i++) {
+      p.valeurs[0][i] = i;
+      p.valeurs[1][i] = 10 + i;
+      p.valeurs[2][i] = 20 + i;
+    }
+    doc.pages.push(p);
+    expect(distribuerPages(doc, new Set(['t']), 'u')).toBe(2);
+    expect(variablesExp(doc).map((v) => v.nom)).toEqual(['t', 'u']);
+    expect(Array.from(doc.pages[1].valeurs[1])).toEqual([20, 21, 22]);
+    expect(doc.pages[0].commentaire).toBe('grandeur=u1');
+  });
+  it('grouper colonnes', async () => {
+    const { grouperColonnes } = await import('../src/core/pages');
+    const { variablesExp } = await import('../src/core/model');
+    const { doc } = doc2();
+    grouperColonnes(doc);
+    expect(doc.pages.length).toBe(1);
+    expect(variablesExp(doc).map((v) => v.nom)).toEqual(['t', 'y', 't2', 'y2']);
+    expect(Array.from(doc.pages[0].valeurs[3])).toEqual([10, 10, 10, 10, NaN]);
+  });
+  it('rééchantillonner', async () => {
+    const { reechantillonnerPage } = await import('../src/core/pages');
+    const p = newPage(2, 9);
+    for (let i = 0; i < 9; i++) {
+      p.valeurs[0][i] = i;
+      p.valeurs[1][i] = Math.sin(i / 3);
+    }
+    const q = structuredClone(p);
+    reechantillonnerPage(q, 0, 3);
+    expect(Array.from(q.valeurs[0])).toEqual([0, 3, 6]);
+    const r = structuredClone(p);
+    reechantillonnerPage(r, 18, 0);
+    // comme Regressi (SurEchantillon) : 1 + 9 × 2 points, le dernier intervalle prolongé
+    expect(r.nmes).toBe(19);
+    expect(r.valeurs[0][2]).toBeCloseTo(1, 12);
+    expect(r.valeurs[1][2]).toBeCloseTo(Math.sin(1 / 3), 1);
+  });
+});

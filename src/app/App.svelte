@@ -14,6 +14,7 @@
   import { exporterLatex, exporterPython, exporterTableur } from '../core/io/texte';
   import { pasDisponible } from './actions';
   import Rapport from './Rapport.svelte';
+  import DialoguesPages from './DialoguesPages.svelte';
   import AcqSon from './acquisition/AcqSon.svelte';
   import AcqArduino from './acquisition/AcqArduino.svelte';
   import Simulation from './acquisition/Simulation.svelte';
@@ -33,6 +34,7 @@
   let texteColle = $state('');
   let dialogueTri = $state(false);
   let dialoguePageCalc = $state(false);
+  let dialoguePages = $state<'distribuer' | 'reechantillonner' | 'selectionner' | null>(null);
   let modePageCalc = $state<CalculPageMode>(1);
   let exprPageCalc = $state('');
   let erreurPageCalc = $state('');
@@ -207,15 +209,15 @@
             { label: 'Recopier page', action: () => app.recopierPageCourante(), inactif: !ouvert },
             { label: 'Calculer page', action: () => { erreurPageCalc = ''; dialoguePageCalc = true; }, inactif: !ouvert },
             { label: 'Presse-papiers', action: () => coller('Nouvelle page : collez le tableau de valeurs', (t) => app.collerPage(t)), inactif: !ouvert },
-            { label: 'Distribuer', action: nd('Distribuer') },
+            { label: 'Distribuer', action: () => (dialoguePages = 'distribuer'), inactif: !ouvert },
           ],
         },
         { label: 'Supprimer', action: () => app.supprimerPageCourante(), inactif: !ouvert },
         { label: 'Trier', action: () => { nomTri = grandeursTri[0]?.nom ?? ''; if (nomTri) dialogueTri = true; else app.info('Pas de constante ni de paramètre pour trier les pages', 'erreur'); }, inactif: !ouvert },
-        { label: 'Rééchantillonner', action: nd('Rééchantillonner') },
-        { label: 'Sélectionner', action: nd('Sélectionner les pages') },
+        { label: 'Rééchantillonner', action: () => (dialoguePages = 'reechantillonner'), inactif: !ouvert },
+        { label: 'Sélectionner', action: () => (dialoguePages = 'selectionner'), inactif: !ouvert },
         { label: 'Grouper', action: () => confirm('Mettre toutes les pages actives bout à bout dans une seule page ?') && app.grouperLesPages(), inactif: !ouvert },
-        { label: 'Grouper colonnes', action: nd('Grouper colonnes') },
+        { label: 'Grouper colonnes', action: () => confirm('Transformer les pages en colonnes ?') && app.grouperEnColonnes(), inactif: !ouvert || (app.doc?.pages.length ?? 0) < 2 },
       ],
     },
     { titre: 'Options', items: [{ label: 'Options…', action: nd('Options') }] },
@@ -417,6 +419,10 @@
       </div>
     </div>
   </div>
+{/if}
+
+{#if dialoguePages}
+  <DialoguesPages genre={dialoguePages} fermer={() => (dialoguePages = null)} />
 {/if}
 
 {#if dialoguePageCalc}

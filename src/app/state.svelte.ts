@@ -2,7 +2,9 @@
  * État global de l'application (équivalent des variables globales de regmain.pas).
  */
 import { newDoc, newGrandeur, newPage, type Page, type RegressiDoc } from '../core/model';
-import { ajouterPage, grouperPages, pageDepuisColonnes, pageVierge, recopierPage, supprimerPage, trierPages } from '../core/pages';
+import {
+  ajouterPage, distribuerPages, grouperColonnes, grouperPages, pageDepuisColonnes, pageVierge, recopierPage, reechantillonnerPage, supprimerPage, trierPages,
+} from '../core/pages';
 import { colonnesPourDocument, documentDepuisTableau, lireTableau } from '../core/io/texte';
 import { Workspace } from '../core/calc/workspace';
 import { readRw3, writeRw3 } from '../core/rw3/document';
@@ -236,6 +238,47 @@ class AppState {
     this.pagesModifiees(ajouterPage(this.doc, r));
     this.info(`Page ${this.page + 1} calculée : ${r.commentaire}`);
     return null;
+  }
+
+  /** Pages > Nouvelle > Distribuer */
+  distribuer(gardees: Set<string>, nomNouvelle: string) {
+    if (!this.doc) return;
+    const n = distribuerPages(this.doc, gardees, nomNouvelle);
+    this.synchroniserApresVariables();
+    this.info(`${n} pages créées`);
+  }
+
+  /** Pages > Grouper colonnes */
+  grouperEnColonnes() {
+    if (!this.doc) return;
+    grouperColonnes(this.doc);
+    this.synchroniserApresVariables();
+  }
+
+  /** Pages > Rééchantillonner (page courante) */
+  reechantillonner(nouveau: number, unSurN: number) {
+    if (!this.doc) return;
+    reechantillonnerPage(this.doc.pages[this.page], nouveau, unSurN);
+    this.pagesModifiees(this.page);
+  }
+
+  /** Pages > Sélectionner : pages actives (superposition, statistiques entre pages, groupement) */
+  selectionnerPages(actives: boolean[]) {
+    if (!this.doc) return;
+    this.doc.pages.forEach((p, k) => (p.active = actives[k] ?? p.active));
+    this.modifie = true;
+    this.version++;
+  }
+
+  /** Après ajout ou suppression de variables expérimentales : le mémo est recompilé */
+  private synchroniserApresVariables() {
+    this.ws = new Workspace(this.doc!);
+    this.modele = new Modelisation(this.ws);
+    if (this.texteModele.trim()) this.modele.compiler(this.texteModele.split(/\r?\n/));
+    this.calculModele = null;
+    this.axeX = '';
+    this.axesY = [];
+    this.pagesModifiees(0);
   }
 
   grouperLesPages() {
