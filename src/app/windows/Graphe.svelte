@@ -13,6 +13,8 @@
   /** secondaire : second graphe ou graphe des résidus, sans volet de modélisation */
   let { ctx = ctxVariables, secondaire = false, residus = false }: { ctx?: ContexteGraphe; secondaire?: boolean; residus?: boolean } = $props();
   let menuGraphes = $state(false);
+  /** Dialogue « Changement d'origine » (origineu.pas) */
+  let origine = $state<{ x0: number } | null>(null);
 
   let canvas: HTMLCanvasElement | undefined = $state();
   let zone: HTMLDivElement | undefined = $state();
@@ -28,10 +30,11 @@
   const COULEURS_PAGES = ['#808080', '#0000ff', '#ff0000', '#808000', '#000080', '#800080', '#008080', '#000000', '#800000', '#ff00ff', '#0000ff', '#808080', '#00ffff', '#008080'];
 
   // ---- Outils (menu « Outils » de graphvar.dfm) et échelle ----
-  type Outil = 'standard' | 'texte' | 'ligne' | 'gomme' | 'reticule' | 'donnees' | 'modele' | 'tangente' | 'loupe';
+  type Outil = 'standard' | 'texte' | 'ligne' | 'gomme' | 'reticule' | 'lissage' | 'donnees' | 'modele' | 'tangente' | 'origine' | 'loupe';
   const MENU_OUTILS: [Outil, string][] = [
     ['standard', 'Standard'], ['texte', 'Texte'], ['ligne', 'Ligne'], ['gomme', 'Gomme(s)'],
-    ['reticule', 'Réticule libre'], ['donnees', 'Réticule données'], ['modele', 'Réticule modèle'], ['tangente', 'Tangente'],
+    ['reticule', 'Réticule libre'], ['lissage', 'Réticule lissage'], ['donnees', 'Réticule données'], ['modele', 'Réticule modèle'], ['tangente', 'Tangente'],
+    ['origine', 'Origine abscisse'],
   ];
   let outil = $state<Outil>('standard');
   let outilAvantLoupe: Outil = 'standard';
@@ -307,12 +310,14 @@
       g.beginPath();
       g.moveTo(px, r.bas);
       g.lineTo(px, r.haut);
-      g.moveTo(r.gauche, py);
-      g.lineTo(r.droite, py);
+      if (Number.isFinite(p.y)) {
+        g.moveTo(r.gauche, py);
+        g.lineTo(r.droite, py);
+      }
       g.stroke();
       g.setLineDash([]);
       etiquette(formatNombre(p.x), px, r.bas - 10, couleur, 'center');
-      etiquette(formatNombre(p.y), r.gauche + 2, py - 11, couleur);
+      if (Number.isFinite(p.y)) etiquette(formatNombre(p.y), r.gauche + 2, py - 11, couleur);
       if (p.i !== undefined) {
         g.strokeStyle = couleur;
         g.beginPath();
@@ -360,6 +365,26 @@
       const c = donnees.courbes[p.k];
       return { x: c.x[p.i], y: c.y[p.i], i: p.i, nomY: c.nomY, pente: outil === 'tangente' ? penteLocale(c.x, c.y, p.i) : undefined };
     }
+    if (outil === 'lissage') {
+      // point de la courbe tracée le plus proche (PointProcheNew) : interpolé entre deux mesures
+      let best: Pointe | null = null;
+      let dmin = Infinity;
+      for (const c of donnees.courbes) {
+        for (let i = 0; i + 1 < Math.min(c.x.length, c.y.length); i++) {
+          if (![c.x[i], c.y[i], c.x[i + 1], c.y[i + 1]].every(Number.isFinite)) continue;
+          const ax = r.versEcranX(c.x[i]), ay = r.versEcranY(c.y[i]), bx = r.versEcranX(c.x[i + 1]), by = r.versEcranY(c.y[i + 1]);
+          const l = (bx - ax) ** 2 + (by - ay) ** 2;
+          const t = l ? Math.max(0, Math.min(1, ((px - ax) * (bx - ax) + (py - ay) * (by - ay)) / l)) : 0;
+          const d = (ax + t * (bx - ax) - px) ** 2 + (ay + t * (by - ay) - py) ** 2;
+          if (d < dmin) {
+            dmin = d;
+            best = { x: c.x[i] + t * (c.x[i + 1] - c.x[i]), y: c.y[i] + t * (c.y[i + 1] - c.y[i]), nomY: c.nomY };
+          }
+        }
+      }
+      return best;
+    }
+    if (outil === 'origine') return { x: r.versMondeX(px), y: NaN };
     if (outil === 'modele') {
       const m = donnees.modeles[0];
       if (!m) return null;
@@ -445,7 +470,7 @@
 
   const CURSEURS: Record<Outil, string> = {
     standard: 'crosshair', texte: 'text', ligne: 'crosshair', gomme: 'pointer', reticule: 'none',
-    donnees: 'none', modele: 'none', tangente: 'none', loupe: 'zoom-in',
+    donnees: 'none', modele: 'none', tangente: 'none', loupe: 'zoom-in', lissage: 'none', origine: 'col-resize',
   };
 
   function bouge(e: MouseEvent) {
@@ -466,7 +491,7 @@
       return;
     }
     curseur = { x: repere.versMondeX(px), y: repere.versMondeY(py) };
-    fugitif = outil === 'reticule' || outil === 'donnees' || outil === 'modele' || outil === 'tangente' ? cible(px, py) : null;
+    fugitif = outil === 'reticule' || outil === 'lissage' || outil === 'donnees' || outil === 'modele' || outil === 'tangente' || outil === 'origine' ? cible(px, py) : null;
   }
 
   /** Gomme : efface le dessin, la tangente ou le réticule le plus proche */
@@ -522,6 +547,7 @@
         e.preventDefault();
         return;
       case 'reticule':
+      case 'lissage':
       case 'donnees':
       case 'modele': {
         const t = cible(px, py);
@@ -541,6 +567,12 @@
       case 'gomme':
         gommer(px, py);
         return;
+      case 'origine': {
+        const x0 = r.versMondeX(px);
+        choisirOutil('standard');
+        origine = { x0 };
+        return;
+      }
     }
   }
 
@@ -722,6 +754,8 @@
             {:else if outil === 'texte'}Cliquer pour placer un texte
             {:else if outil === 'ligne'}Faire glisser pour tracer un segment
             {:else if outil === 'gomme'}Cliquer sur un tracé pour l'effacer
+            {:else if outil === 'origine'}Cliquer à la nouvelle origine de {ctx.axeX}
+            {:else if outil === 'lissage'}Le réticule suit la courbe tracée ; cliquer pour le fixer
             {:else}Cliquer pour fixer un réticule (deux réticules : écarts){/if}
             — Échap pour terminer
           </div>
@@ -738,7 +772,24 @@
   </div>
 </div>
 
+{#if origine}
+  <div class="voile" role="presentation">
+    <div class="dialogue" role="dialog" aria-label="Changement d'origine">
+      <div class="titre">Changement d'origine</div>
+      <div class="corps">
+        <div>Nouvelle origine : {ctx.axeX} = {formatNombre(origine.x0)}</div>
+      </div>
+      <div class="pied colonne">
+        <button onclick={() => { const o = origine!; origine = null; app.changerOrigine(ctx.axeX, o.x0, false); }}>Change l'origine de {ctx.axeX}</button>
+        <button onclick={() => { const o = origine!; origine = null; app.changerOrigine(ctx.axeX, o.x0, true); }}>Crée {ctx.axeX}0={ctx.axeX}-Δ{ctx.axeX}</button>
+        <button onclick={() => (origine = null)}>Annuler</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
 <style>
+  .pied.colonne { flex-direction: column; align-items: stretch; }
   .menu-outils { position: relative; display: flex; }
   .liste-outils { position: absolute; top: 100%; left: 0; z-index: 50; background: #fff; border: 1px solid #999; box-shadow: 2px 2px 6px rgba(0,0,0,.25); display: flex; flex-direction: column; min-width: 190px; padding: 2px 0; }
   .liste-outils button { text-align: left; border: none; background: none; padding: 4px 10px 4px 24px; font-size: 14px; position: relative; }

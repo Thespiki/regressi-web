@@ -1,7 +1,7 @@
 /**
  * État global de l'application (équivalent des variables globales de regmain.pas).
  */
-import { newDoc, newGrandeur, newPage, type Page, type RegressiDoc } from '../core/model';
+import { constantesExp, newDoc, newGrandeur, newPage, type Page, type RegressiDoc } from '../core/model';
 import {
   ajouterConstanteExp, ajouterPage, ajouterVariableExp, distribuerPages, permuterVariablesExp, rendreContinue, supprimerConstanteExp, supprimerLignes, supprimerVariableExp, trierLignesPage, fusionnerDocument, grouperColonnes, importerTraitements, grouperPages, pageDepuisColonnes, pageVierge, recopierPage, reechantillonnerPage, supprimerPage, trierPages,
 } from '../core/pages';
@@ -528,6 +528,42 @@ class AppState {
     while (ws.byName(n)) n += 'C';
     this.memoTexte = this.memoTexte.replace(/\s*$/, '') + `\n${n}=phaseC(${nom})`;
     this.miseAJour();
+  }
+
+  /**
+   * Outil « Origine abscisse » (WmRegOrigine) : décale l'abscisse de la page courante de x0,
+   * ou crée la constante Δx (valeur x0 sur la page) et la grandeur x0=x-Δx
+   */
+  changerOrigine(nomX: string, x0: number, creer: boolean) {
+    const doc = this.doc, ws = this.ws;
+    const g = ws?.byName(nomX);
+    if (!doc || !ws || !g || g.kind !== 'variable') return;
+    if (!creer) {
+      if (g.calculee) {
+        this.info(`${nomX} est calculée : utilisez « Crée ${nomX}0 »`, 'erreur');
+        return;
+      }
+      this.instantane("Annuler le changement d'origine");
+      const p = doc.pages[this.page];
+      const v = p.valeurs[g.colExp];
+      for (let i = 0; i < p.nmes; i++) v[i] -= x0;
+      ws.recalcule();
+      this.modifie = true;
+      this.version++;
+      return;
+    }
+    this.instantane("Annuler le changement d'origine");
+    const delta = 'Δ' + nomX;
+    if (!ws.byName(delta)) ajouterConstanteExp(doc, delta, g.unite);
+    const k = constantesExp(doc).findIndex((c) => c.nom === delta);
+    if (k >= 0) doc.pages[this.page].constValeurs[k] = x0;
+    // x0, ou x00… si x0 est déjà une autre grandeur (constante t0 de Magnum par exemple)
+    let nouveau = nomX + '0';
+    while (ws.byName(nouveau) && ws.byName(nouveau)!.expression !== `${nomX}-${delta}`) nouveau += '0';
+    if (!ws.byName(nouveau)) this.memoTexte = this.memoTexte.replace(/\s*$/, '') + `\n${nouveau}=${nomX}-${delta}`;
+    doc.memoGrandeurs = this.memoTexte.split(/\r?\n/);
+    this.recalculerStructure();
+    this.info(`${delta} = ${x0.toPrecision(4).replace('.', ',')} sur la page ${this.page + 1} ; ${nouveau}=${nomX}-${delta}`);
   }
 
   /** Saisie de l'incertitude-type d'une variable expérimentale */
