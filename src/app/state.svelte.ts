@@ -10,8 +10,10 @@ import { Workspace } from '../core/calc/workspace';
 import { readRw3, writeRw3 } from '../core/rw3/document';
 import { Modelisation, type CalculPage } from '../core/modele/modelisation';
 import { calculerPage, type CalculPageMode } from '../core/pagecalc';
+import { prefs, lireSauvegarde, sauvegarder } from './preferences.svelte';
 
 export type Fenetre = 'grandeurs' | 'graphe' | 'fourier' | 'statistique' | 'grapheParam' | 'grapheEuler' | 'graphe3D';
+/** Seconde fenêtre affichée dans une mosaïque (Fenêtre > mosaïque) */
 export type OngletGrandeurs = 'parametres' | 'tableau' | 'expressions';
 
 class AppState {
@@ -22,6 +24,7 @@ class AppState {
   nomFichier = $state('');
   page = $state(0);
   fenetre = $state<Fenetre>('grandeurs');
+  fenetre2 = $state<Fenetre>('graphe');
   onglet = $state<OngletGrandeurs>('tableau');
   modifie = $state(false);
   message = $state<{ texte: string; type: 'info' | 'erreur' } | null>(null);
@@ -54,7 +57,7 @@ class AppState {
     this.page = 0;
     this.modifie = false;
     this.memoTexte = doc.memoGrandeurs.join('\n');
-    this.modele = new Modelisation(this.ws);
+    this.modele = this.nouvelleModelisation(this.ws);
     this.texteModele = doc.modelisation.join('\n');
     this.calculModele = null;
     if (doc.modelisation.some((l) => l.trim() !== '')) {
@@ -273,6 +276,73 @@ class AppState {
     }
   }
 
+  /** Modélisation avec les options choisies dans Options (incertitude, chiffres significatifs, Levenberg-Marquardt) */
+  private nouvelleModelisation(ws: Workspace): Modelisation {
+    const m = new Modelisation(ws);
+    m.options.incertitude = prefs.p.incertitude;
+    m.options.chiffresSignif = prefs.p.chiffresSignif;
+    m.options.levenbergMarquardt = prefs.p.levenbergMarquardt;
+    return m;
+  }
+
+  /** Options > OK : options du document (angle) et options globales */
+  appliquerOptions(angleEnDegre: boolean) {
+    if (this.modele) {
+      this.modele.options.incertitude = prefs.p.incertitude;
+      this.modele.options.chiffresSignif = prefs.p.chiffresSignif;
+      this.modele.options.levenbergMarquardt = prefs.p.levenbergMarquardt;
+    }
+    if (!this.doc || !this.ws) return;
+    const modifie = this.modifie || this.doc.angleEnDegre !== angleEnDegre;
+    this.doc.angleEnDegre = angleEnDegre;
+    this.ws.rebuild();
+    if (this.texteModele.trim()) this.compilerModele();
+    this.modifie = modifie;
+    this.version++;
+  }
+
+  /** Edition > Réinitialisation (RazItem) : mise à jour des calculs, puis paramètres et modèle remis à zéro */
+  reinitialiser(razParam: boolean, razModele: boolean) {
+    if (!this.doc) return;
+    this.miseAJour();
+    const m = this.modele;
+    if (razParam && m) {
+      this.doc.pages.forEach((_, p) => m.parametres.forEach((g) => m.setValeurParam(p, g, m.ordreDeGrandeur(g, p))));
+    }
+    this.calculModele = null;
+    if (razModele) {
+      this.texteModele = '';
+      this.modele = this.nouvelleModelisation(this.ws!);
+    }
+    this.modifie = true;
+    this.version++;
+  }
+
+  /** Edition > Récupération sauvegarde auto. (RecupItem) */
+  recupererSauvegarde(): boolean {
+    const s = lireSauvegarde();
+    if (!s) {
+      this.info('Pas de sauvegarde automatique dans ce navigateur', 'erreur');
+      return false;
+    }
+    const quand = new Date(s.date).toLocaleString('fr-FR');
+    if (!confirm(`Récupérer « ${s.nom} » sauvegardé automatiquement le ${quand} ?`)) return false;
+    this.ouvrirOctets(s.octets, s.nom);
+    this.fileHandle = null;
+    this.modifie = true;
+    return true;
+  }
+
+  /** Sauvegarde automatique du document modifié (SauveEtatCourant) */
+  sauvegardeAuto() {
+    if (!this.doc || !this.modifie || !prefs.p.sauvegardeAuto) return;
+    try {
+      sauvegarder(this.nomFichier || 'sans nom.rw3', this.octetsAEnregistrer());
+    } catch {
+      /* sans conséquence */
+    }
+  }
+
   /** Pages > Nouvelle > Distribuer */
   distribuer(gardees: Set<string>, nomNouvelle: string) {
     if (!this.doc) return;
@@ -306,7 +376,7 @@ class AppState {
   /** Après ajout ou suppression de variables expérimentales : le mémo est recompilé */
   private synchroniserApresVariables() {
     this.ws = new Workspace(this.doc!);
-    this.modele = new Modelisation(this.ws);
+    this.modele = this.nouvelleModelisation(this.ws);
     if (this.texteModele.trim()) this.modele.compiler(this.texteModele.split(/\r?\n/));
     this.calculModele = null;
     this.axeX = '';

@@ -164,3 +164,15 @@ textarea.memo { flex: 1; border: none; resize: none; font-family: 'Segoe UI', sy
 .page-calc fieldset { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
 .page-calc .col { display: flex; flex-direction: column; gap: 2px; }
 .page-calc .rouge { color: #b00020; }
+
+/* Fenêtre > mosaïques */
+.mosaique { position: absolute; inset: 0; display: flex; flex-direction: row; }
+.mosaique.horiz { flex-direction: column; }
+.mosaique .tuile { position: relative; flex: 1 1 50%; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.mosaique .titre-tuile { flex: 0 0 auto; padding: 1px 6px; background: #dfe6f0; border-bottom: 1px solid #b8c4d6; font-size: 12px; min-height: 20px; display: flex; align-items: center; }
+.mosaique .titre-tuile select { font-size: 12px; }
+.mosaique .contenu-tuile { position: relative; flex: 1; min-height: 0; }
+.mosaique .separation { flex: 0 0 5px; background: var(--bord-clair, #ccc); cursor: col-resize; touch-action: none; }
+.mosaique.horiz .separation { cursor: row-resize; }
+.acquisitions { display: flex; flex-direction: column; gap: 6px; }
+@media print { .mosaique { position: static; display: block; } .separation, .titre-tuile { display: none; } }

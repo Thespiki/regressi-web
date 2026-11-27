@@ -20,6 +20,8 @@
   import Simulation from './acquisition/Simulation.svelte';
   import { viderFile } from './rapport';
   import { CALCULS_PAGE, type CalculPageMode } from '../core/pagecalc';
+  import Options from './Options.svelte';
+  import { prefs, type Disposition } from './preferences.svelte';
 
   let dialogueClavier = $state(false);
   let dialogueRapport = $state(false);
@@ -89,6 +91,52 @@
   ]);
   let survolDepot = $state(false);
   let dialogueApropos = $state(false);
+  let dialogueOptions = $state(false);
+  let dialogueEntete = $state(false);
+  let texteEntete = $state('');
+  let dialogueAcquisition = $state(false);
+
+  /** Fenêtre > Cascade, mosaïques, Maximisé, Disposition manuelle */
+  const tuile = $derived(prefs.p.disposition === 'vert' || prefs.p.disposition === 'horiz' || prefs.p.disposition === 'manuelle');
+  function disposer(d: Disposition) {
+    prefs.enregistrer({ disposition: d, ratio: d === 'manuelle' ? prefs.p.ratio : 0.5 });
+    if (app.fenetre2 === app.fenetre) app.fenetre2 = app.fenetre === 'grandeurs' ? 'graphe' : 'grandeurs';
+  }
+  /** Séparation des deux fenêtres déplacée à la souris */
+  function glisserSeparation(e: PointerEvent) {
+    const zone = (e.currentTarget as HTMLElement).parentElement!;
+    const r = zone.getBoundingClientRect();
+    const vertical = prefs.p.disposition !== 'horiz';
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    const bouge = (m: PointerEvent) => {
+      const x = vertical ? (m.clientX - r.left) / r.width : (m.clientY - r.top) / r.height;
+      prefs.p.ratio = Math.min(0.8, Math.max(0.2, x));
+    };
+    const fin = () => {
+      window.removeEventListener('pointermove', bouge);
+      window.removeEventListener('pointerup', fin);
+      prefs.enregistrer({ ratio: prefs.p.ratio, disposition: prefs.p.disposition === 'max' ? 'manuelle' : prefs.p.disposition });
+      window.dispatchEvent(new Event('resize'));
+    };
+    window.addEventListener('pointermove', bouge);
+    window.addEventListener('pointerup', fin);
+  }
+
+  // En mosaïque, la seconde fenêtre est toujours différente de la première
+  $effect(() => {
+    if (tuile && app.fenetre2 === app.fenetre) app.fenetre2 = app.fenetre === 'grandeurs' ? 'graphe' : 'grandeurs';
+  });
+
+  // Sauvegarde automatique toutes les minutes et quand la page est quittée ou cachée
+  $effect(() => {
+    const id = setInterval(() => app.sauvegardeAuto(), 60_000);
+    const cache = () => document.visibilityState === 'hidden' && app.sauvegardeAuto();
+    document.addEventListener('visibilitychange', cache);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', cache);
+    };
+  });
 
   $effect(() => {
     document.title = app.titre;
@@ -96,7 +144,10 @@
 
   function voir(f: Fenetre) {
     if (!app.doc) return;
-    if (f === 'grandeurs' || f === 'graphe' || f === 'fourier' || f === 'statistique' || f === 'grapheParam' || f === 'grapheEuler' || f === 'graphe3D') app.fenetre = f;
+    if (f === 'grandeurs' || f === 'graphe' || f === 'fourier' || f === 'statistique' || f === 'grapheParam' || f === 'grapheEuler' || f === 'graphe3D') {
+      if (tuile && f === app.fenetre2) return;
+      app.fenetre = f;
+    }
     else pasDisponible({ fourier: 'Fourier', statistique: 'Statistique', grapheParam: 'Graphe des paramètres', grapheEuler: 'Graphe Euler', graphe3D: 'Graphe 3D' }[f]);
   }
 
@@ -117,6 +168,10 @@
   }
 
   const nd = (nom: string) => () => pasDisponible(nom);
+  const FENETRES: { id: Fenetre; nom: string }[] = [
+    { id: 'grandeurs', nom: 'Grandeurs' }, { id: 'graphe', nom: 'Graphe des variables' }, { id: 'fourier', nom: 'Fourier' },
+    { id: 'statistique', nom: 'Statistique' }, { id: 'grapheParam', nom: 'Graphe des paramètres' }, { id: 'grapheEuler', nom: 'Graphe Euler' }, { id: 'graphe3D', nom: 'Graphe 3D' },
+  ];
   const ouvert = $derived(!!app.doc);
 
   const menus = $derived<Menu[]>([
@@ -168,25 +223,25 @@
         { label: 'Copier', raccourci: 'Ctrl+C', action: () => document.execCommand('copy') },
         { label: 'Coller', raccourci: 'Ctrl+V', action: () => coller('Coller une page : collez le tableau de valeurs', (t) => app.collerPage(t)) },
         { label: 'Annuler', raccourci: 'Ctrl+Z', action: () => document.execCommand('undo') },
-        { label: 'Supprimer', raccourci: 'Ctrl+Suppr', action: nd('Supprimer') },
+        { label: 'Supprimer', raccourci: 'Ctrl+Suppr', action: () => document.execCommand('delete') },
         { sep: true },
         { label: 'Coller page', action: () => coller('Coller une page : collez le tableau de valeurs', (t) => app.collerPage(t)), inactif: !ouvert },
         { label: 'Coller document', action: () => coller('Nouveau document : collez le tableau de valeurs', (t) => app.nouveauDepuisTexte(t, 'presse-papiers.rw3')) },
         { sep: true },
-        { label: "En-tête d'impression", action: nd("En-tête d'impression") },
-        { label: 'Récupération sauvegarde auto.', action: nd('Récupération sauvegarde auto.') },
-        { label: 'Réinitialisation', action: nd('Réinitialisation') },
+        { label: "En-tête d'impression", action: () => { texteEntete = prefs.p.entete; dialogueEntete = true; } },
+        { label: 'Récupération sauvegarde auto.', action: () => (!app.modifie || confirm('Le document ouvert a été modifié et pas enregistré. Le remplacer quand même ?')) && app.recupererSauvegarde() },
+        { label: 'Réinitialisation', action: () => app.reinitialiser(confirm('Remettre les paramètres du modèle à leur valeur initiale ?'), !!app.texteModele.trim() && confirm('Effacer le modèle ?')), inactif: !ouvert },
         { label: 'Recalculer', raccourci: 'F4', action: () => app.ws && (app.ws.recalcule(), app.version++) },
       ],
     },
     {
       titre: 'Fenêtre',
       items: [
-        { label: 'Cascade', action: nd('Cascade') },
-        { label: 'mosaïque Vert.', action: nd('Mosaïque verticale') },
-        { label: 'mosaïque Horiz.', action: nd('Mosaïque horizontale') },
-        { label: 'Maximisé', action: () => {} },
-        { label: 'Disposition manuelle', action: nd('Disposition manuelle') },
+        { label: 'Cascade', action: () => disposer('cascade'), coche: prefs.p.disposition === 'cascade' },
+        { label: 'mosaïque Vert.', action: () => disposer('vert'), coche: prefs.p.disposition === 'vert' },
+        { label: 'mosaïque Horiz.', action: () => disposer('horiz'), coche: prefs.p.disposition === 'horiz' },
+        { label: 'Maximisé', action: () => disposer('max'), coche: prefs.p.disposition === 'max' },
+        { label: 'Disposition manuelle', action: () => disposer('manuelle'), coche: prefs.p.disposition === 'manuelle' },
         { sep: true },
         { label: 'Grandeurs', action: () => voir('grandeurs'), inactif: !ouvert },
         { label: 'graphe Variables', raccourci: 'F5', action: () => voir('graphe'), inactif: !ouvert },
@@ -194,7 +249,7 @@
         { label: 'Statistique', action: () => voir('statistique'), inactif: !ouvert },
         { label: 'graphe Paramètres', action: () => voir('grapheParam'), inactif: !ouvert },
         { label: 'Graphe 3D', action: () => voir('graphe3D'), inactif: !ouvert },
-        { label: 'Acquisition', action: nd('Acquisition') },
+        { label: 'Acquisition', action: () => (dialogueAcquisition = true) },
       ],
     },
     {
@@ -220,7 +275,7 @@
         { label: 'Grouper colonnes', action: () => confirm('Transformer les pages en colonnes ?') && app.grouperEnColonnes(), inactif: !ouvert || (app.doc?.pages.length ?? 0) < 2 },
       ],
     },
-    { titre: 'Options', items: [{ label: 'Options…', action: nd('Options') }] },
+    { titre: 'Options', items: [{ label: 'Options…', action: () => (dialogueOptions = true) }] },
     {
       titre: 'Aide',
       items: [
@@ -277,6 +332,24 @@
   }
 </script>
 
+{#snippet fenetreVue(f: Fenetre)}
+  {#if f === 'grandeurs'}
+    <Grandeurs />
+  {:else if f === 'graphe'}
+    <Graphe />
+  {:else if f === 'fourier'}
+    <Fourier />
+  {:else if f === 'statistique'}
+    <Statistique />
+  {:else if f === 'grapheParam'}
+    <Graphe ctx={ctxParametres} />
+  {:else if f === 'grapheEuler'}
+    <GrapheEuler />
+  {:else if f === 'graphe3D'}
+    <Graphe3D />
+  {/if}
+{/snippet}
+
 <svelte:window onkeydown={touches} onbeforeunload={quitterPage} />
 
 <div
@@ -295,12 +368,12 @@
   <div class="toolbar">
     <button class="tb-btn petit" title="Enregistrer (F2)" onclick={() => enregistrer(false)} disabled={!ouvert}>{@html ICONES.enregistrer}</button>
     <button class="tb-btn petit" title="Ouvrir un fichier (F3)" onclick={() => ouvrirFichier()}>{@html ICONES.ouvrir}</button>
-    <button class="tb-btn petit" title="Annuler" onclick={nd('Annuler')}>{@html ICONES.annuler}</button>
-    <button class="tb-btn" class:actif={ouvert && app.fenetre === 'grandeurs'} onclick={() => voir('grandeurs')} disabled={!ouvert}>{@html ICONES.grandeurs}Grandeurs</button>
-    <button class="tb-btn" class:actif={ouvert && app.fenetre === 'graphe'} onclick={() => voir('graphe')} disabled={!ouvert} title="Fenêtre graphique des variables (F5)">{@html ICONES.graphe}Graphe</button>
-    <button class="tb-btn" class:actif={ouvert && app.fenetre === 'fourier'} onclick={() => voir('fourier')} disabled={!ouvert} title="Fenêtre spectre de Fourier">{@html ICONES.fourier}Fourier</button>
-    <button class="tb-btn" class:actif={ouvert && app.fenetre === 'statistique'} onclick={() => voir('statistique')} disabled={!ouvert} title="Fenêtre statistique">{@html ICONES.statistique}Statistique</button>
-    <button class="tb-btn" class:actif={ouvert && app.fenetre === 'grapheEuler'} onclick={() => voir('grapheEuler')} disabled={!ouvert}>{@html ICONES.euler}Graphe Euler</button>
+    <button class="tb-btn petit" title="Annuler suppression" onclick={() => app.annulerSuppression()} disabled={!ouvert}>{@html ICONES.annuler}</button>
+    <button class="tb-btn" class:actif={ouvert && (app.fenetre === 'grandeurs' || (tuile && app.fenetre2 === 'grandeurs'))} onclick={() => voir('grandeurs')} disabled={!ouvert}>{@html ICONES.grandeurs}Grandeurs</button>
+    <button class="tb-btn" class:actif={ouvert && (app.fenetre === 'graphe' || (tuile && app.fenetre2 === 'graphe'))} onclick={() => voir('graphe')} disabled={!ouvert} title="Fenêtre graphique des variables (F5)">{@html ICONES.graphe}Graphe</button>
+    <button class="tb-btn" class:actif={ouvert && (app.fenetre === 'fourier' || (tuile && app.fenetre2 === 'fourier'))} onclick={() => voir('fourier')} disabled={!ouvert} title="Fenêtre spectre de Fourier">{@html ICONES.fourier}Fourier</button>
+    <button class="tb-btn" class:actif={ouvert && (app.fenetre === 'statistique' || (tuile && app.fenetre2 === 'statistique'))} onclick={() => voir('statistique')} disabled={!ouvert} title="Fenêtre statistique">{@html ICONES.statistique}Statistique</button>
+    <button class="tb-btn" class:actif={ouvert && (app.fenetre === 'grapheEuler' || (tuile && app.fenetre2 === 'grapheEuler'))} onclick={() => voir('grapheEuler')} disabled={!ouvert}>{@html ICONES.euler}Graphe Euler</button>
   </div>
 
   {#if app.doc}
@@ -327,6 +400,7 @@
   {#if app.doc}
     <div class="entete-impression">
       <span>{app.nomFichier}{app.doc.pages.length > 1 ? ` — page ${app.page + 1}/${app.doc.pages.length}` : ''}{app.doc.pages[app.page]?.commentaire ? ` — ${app.doc.pages[app.page].commentaire}` : ''}</span>
+      <span>{prefs.p.entete}</span>
       <span>{new Date().toLocaleDateString('fr-FR')}</span>
     </div>
   {/if}
@@ -346,20 +420,24 @@
           <p class="note">Vous pouvez aussi glisser-déposer un fichier .rw3, .txt ou .csv dans cette fenêtre, ou coller un tableau (Edition > Coller document).<br />Version de développement — non publiée.</p>
         </div>
       </div>
-    {:else if app.fenetre === 'grandeurs'}
-      <Grandeurs />
-    {:else if app.fenetre === 'graphe'}
-      <Graphe />
-    {:else if app.fenetre === 'fourier'}
-      <Fourier />
-    {:else if app.fenetre === 'statistique'}
-      <Statistique />
-    {:else if app.fenetre === 'grapheParam'}
-      <Graphe ctx={ctxParametres} />
-    {:else if app.fenetre === 'grapheEuler'}
-      <GrapheEuler />
-    {:else if app.fenetre === 'graphe3D'}
-      <Graphe3D />
+    {:else if tuile}
+      <div class="mosaique" class:horiz={prefs.p.disposition === 'horiz'}>
+        <div class="tuile" style:flex-basis="{prefs.p.ratio * 100}%">
+          <div class="titre-tuile">{FENETRES.find((f) => f.id === app.fenetre)?.nom}</div>
+          <div class="contenu-tuile">{@render fenetreVue(app.fenetre)}</div>
+        </div>
+        <div class="separation" role="separator" aria-label="Déplacer la séparation" onpointerdown={glisserSeparation}></div>
+        <div class="tuile" style:flex-basis="{(1 - prefs.p.ratio) * 100}%">
+          <div class="titre-tuile">
+            <select bind:value={app.fenetre2} title="Fenêtre affichée ici">
+              {#each FENETRES.filter((f) => f.id !== app.fenetre) as f}<option value={f.id}>{f.nom}</option>{/each}
+            </select>
+          </div>
+          <div class="contenu-tuile">{@render fenetreVue(app.fenetre2)}</div>
+        </div>
+      </div>
+    {:else}
+      {@render fenetreVue(app.fenetre)}
     {/if}
   </div>
 </div>
@@ -460,6 +538,43 @@
   <AcqArduino fermer={() => (dialogueAcq = null)} modeInitial={dialogueAcq === 'arduino-point' ? 'point' : 'temps'} />
 {:else if dialogueAcq === 'simulation'}
   <Simulation fermer={() => (dialogueAcq = null)} />
+{/if}
+
+{#if dialogueOptions}
+  <Options fermer={() => (dialogueOptions = false)} />
+{/if}
+
+{#if dialogueEntete}
+  <div class="voile" role="presentation">
+    <div class="dialogue" role="dialog" aria-label="En-tête d'impression">
+      <div class="titre">En-tête d'impression</div>
+      <div class="corps">
+        <label class="col">Texte imprimé en haut de chaque page (nom, classe, titre du TP…)
+          <!-- svelte-ignore a11y_autofocus -->
+          <input bind:value={texteEntete} size="50" autofocus />
+        </label>
+      </div>
+      <div class="pied">
+        <button onclick={() => { prefs.enregistrer({ entete: texteEntete.trim() }); dialogueEntete = false; }}>OK</button>
+        <button onclick={() => (dialogueEntete = false)}>Annuler</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+{#if dialogueAcquisition}
+  <div class="voile" role="presentation">
+    <div class="dialogue" role="dialog" aria-label="Acquisition">
+      <div class="titre">Acquisition</div>
+      <div class="corps acquisitions">
+        <button onclick={() => { dialogueAcquisition = false; nouveauAcq('son'); }}>Son (microphone)</button>
+        <button onclick={() => { dialogueAcquisition = false; nouveauAcq('arduino-temps'); }}>Arduino : en fonction du temps</button>
+        <button onclick={() => { dialogueAcquisition = false; nouveauAcq('arduino-point'); }}>Arduino : point par point</button>
+        <button onclick={() => { dialogueAcquisition = false; nouveauAcq('simulation'); }}>Simulation</button>
+      </div>
+      <div class="pied"><button onclick={() => (dialogueAcquisition = false)}>Fermer</button></div>
+    </div>
+  </div>
 {/if}
 
 {#if dialogueRapport}

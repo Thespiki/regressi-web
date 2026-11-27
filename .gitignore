@@ -5,3 +5,6 @@ dist/
 
 rapport-memos.txt
 .wrangler/
+
+# exemples copiés pour les essais dans le navigateur
+public/_essai/

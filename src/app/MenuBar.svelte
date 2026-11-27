@@ -7,6 +7,8 @@
     sous?: MenuItem[];
     sep?: boolean;
     inactif?: boolean;
+    /** Élément coché (disposition des fenêtres…) */
+    coche?: boolean;
   }
   export interface Menu {
     titre: string;
@@ -69,7 +71,7 @@
                 onclick={() => choisir(it)}
                 onkeydown={(e) => e.key === 'Enter' && choisir(it)}
               >
-                <span>{it.label}</span>
+                <span>{#if it.coche}✓ {/if}{it.label}</span>
                 {#if it.raccourci}<span class="raccourci">{it.raccourci}</span>{/if}
                 {#if it.sous && sousOuvert === `${i}-${k}`}
                   <div class="deroulant sous">
