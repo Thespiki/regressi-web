@@ -9,6 +9,7 @@
   import ModelePanel from './ModelePanel.svelte';
   import { ctxSecond, ctxVariables, type ContexteGraphe } from '../contexte.svelte';
   import Graphe from './Graphe.svelte';
+  import { vecteursCinematiques } from '../../core/pointage/vecteurs';
 
   /** secondaire : second graphe ou graphe des résidus, sans volet de modélisation */
   let { ctx = ctxVariables, secondaire = false, residus = false }: { ctx?: ContexteGraphe; secondaire?: boolean; residus?: boolean } = $props();
@@ -198,6 +199,59 @@
     return () => ro.disconnect();
   });
 
+  /** Vecteurs vitesse / accélération (menu Graphes) : trajectoire y(x) de la page courante, en fonction de la variable de contrôle */
+  const fleches = $derived.by(() => {
+    ctx.version;
+    const ws = ctx.ws;
+    if (residus || ctx.parametres || !ws || (!app.vecteurVitesse && !app.vecteurAcceleration) || ctx.axesY.length !== 1) return null;
+    const gt = ws.variables[0], gx = ws.byName(ctx.axeX), gy = ws.byName(ctx.axesY[0]);
+    const d = ws.pages[ctx.page];
+    if (!gt || !gx || !gy || gx === gt || !d) return null;
+    const t = d.vars.get(gt.id), x = d.vars.get(gx.id), y = d.vars.get(gy.id);
+    if (!t || !x || !y) return null;
+    return { x, y, ...vecteursCinematiques(t, x, y) };
+  });
+
+  /** Flèches de longueur proportionnelle, la plus grande valant 12 % du graphe */
+  function dessinerFleches(g: CanvasRenderingContext2D, r: Repere, f: NonNullable<typeof fleches>) {
+    const sx = r.versEcranX(1) - r.versEcranX(0), sy = r.versEcranY(1) - r.versEcranY(0);
+    const L = 0.12 * Math.min(r.droite - r.gauche, r.bas - r.haut);
+    const n = f.x.length;
+    const pas = Math.max(1, Math.ceil(n / 40));
+    g.save();
+    g.lineWidth = 1.5;
+    const serie = (u: Float64Array, v: Float64Array, couleur: string) => {
+      let max = 0;
+      for (let i = 0; i < n; i++) if (Number.isFinite(u[i]) && Number.isFinite(v[i])) max = Math.max(max, Math.hypot(u[i] * sx, v[i] * sy));
+      if (!(max > 0)) return;
+      const k = L / max;
+      g.strokeStyle = couleur;
+      for (let i = 0; i < n; i += pas) {
+        if (![u[i], v[i], f.x[i], f.y[i]].every(Number.isFinite)) continue;
+        const x0 = r.versEcranX(f.x[i]), y0 = r.versEcranY(f.y[i]);
+        const x1 = x0 + u[i] * sx * k, y1 = y0 + v[i] * sy * k;
+        if (Math.hypot(x1 - x0, y1 - y0) < 2) continue;
+        const a = Math.atan2(y1 - y0, x1 - x0);
+        g.beginPath();
+        g.moveTo(x0, y0);
+        g.lineTo(x1, y1);
+        g.lineTo(x1 - 7 * Math.cos(a - 0.4), y1 - 7 * Math.sin(a - 0.4));
+        g.moveTo(x1, y1);
+        g.lineTo(x1 - 7 * Math.cos(a + 0.4), y1 - 7 * Math.sin(a + 0.4));
+        g.stroke();
+      }
+    };
+    if (app.vecteurVitesse) serie(f.vx, f.vy, '#008000');
+    if (app.vecteurAcceleration) serie(f.ax, f.ay, '#c00000');
+    g.font = '14px "Segoe UI", system-ui, sans-serif';
+    g.textAlign = 'right';
+    g.textBaseline = 'top';
+    let yl = r.haut;
+    if (app.vecteurVitesse) { g.fillStyle = '#008000'; g.fillText('→ vitesse', r.droite, yl); yl += 18; }
+    if (app.vecteurAcceleration) { g.fillStyle = '#c00000'; g.fillText('→ accélération', r.droite, yl); }
+    g.restore();
+  }
+
   /** Option ORTHO de la section GRAPHE VAR (fichiers issus du pointage vidéo) */
   function orthonorme(): boolean {
     if (residus || ctx.parametres) return false;
@@ -208,6 +262,7 @@
   $effect(() => {
     const c = donnees;
     const g = glisse;
+    const fl = fleches;
     const { w, h } = taille;
     if (!canvas || w < 50 || h < 50) return;
     const dpr = window.devicePixelRatio || 1;
@@ -264,6 +319,7 @@
       }
       ctx.restore();
     }
+    if (fl) dessinerFleches(ctx, r, fl);
     dessinerOutils(ctx, r, reticules, tangentes, dessins, fugitif, trace, outil);
   });
 
@@ -717,6 +773,9 @@
                   menuGraphes = false;
                 }}>Résidus</button>
                 <button class:coche={app.identifierPages} disabled={!ctx.superposePages} title="Légende des pages superposées" onclick={() => { app.identifierPages = !app.identifierPages; menuGraphes = false; }}>Identifier pages</button>
+                <hr />
+                <button class:coche={app.vecteurVitesse} title="Vecteurs vitesse sur la trajectoire y(x)" onclick={() => { app.vecteurVitesse = !app.vecteurVitesse; menuGraphes = false; }}>Vecteurs vitesse</button>
+                <button class:coche={app.vecteurAcceleration} title="Vecteurs accélération sur la trajectoire y(x)" onclick={() => { app.vecteurAcceleration = !app.vecteurAcceleration; menuGraphes = false; }}>Vecteurs accélération</button>
               </div>
             {/if}
           </span>

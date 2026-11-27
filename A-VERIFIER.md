@@ -56,8 +56,9 @@ ont été relevés dans Regressi 64 bits (le 27/11/2026) et sont figés dans `te
 - **Préfixe SI** (fenêtre Grandeurs) : prise en compte des préfixes d'unité dans les calculs
   (uniteSIGlb : une colonne en mm est convertie en m avant calcul). Le réglage est lu et
   réenregistré dans le fichier, mais les calculs se font toujours sur les valeurs saisies.
-- **Graphe** : Animation (en fonction du temps ou d'un paramètre), Vecteurs vitesse et
-  accélération, Lignes figées, Tableau des tangentes.
+- **Graphe** : Animation (en fonction du temps ou d'un paramètre), Lignes figées, Tableau
+  des tangentes. Les vecteurs vitesse et accélération (menu Graphes) sont tracés par dérivées
+  centrées, sans le réglage d'échelle ni le choix « un point sur N » de Regressi.
 - **Sauvegarde automatique** : gardée dans le navigateur (et non dans un fichier
   Regressi.rw3 du répertoire temporaire) ; un très gros fichier peut dépasser la place
   disponible, il n'est alors pas sauvegardé.
@@ -71,3 +72,17 @@ ont été relevés dans Regressi 64 bits (le 27/11/2026) et sont figés dans `te
   UDP, ni appeler une adresse http:// locale depuis une page https://. Le menu l'explique et
   renvoie vers la liaison USB.
 - **Interpolation sinc** de l'affichage de l'oscilloscope (option « sinc » de Regressi) : non portée.
+
+## Pointage vidéo
+
+- Lecture par le navigateur : MP4 (H.264) et WebM partout ; AVI, MOV d'anciens appareils ou
+  codecs rares ne sont pas lus (Regressi passe par ffmpeg). Message invitant à convertir.
+- Cadence lue pendant une courte lecture de la vidéo (requestVideoFrameCallback, absent de
+  Firefox ancien) : à vérifier, et à corriger à la main pour les ralentis (case Images/s).
+- Image par image : on se place au milieu de l'image k ; testé sur une vidéo générée
+  (chute.mp4, 30 images/s). À essayer sur des vidéos de téléphone (cadence variable).
+- Mesures automatiques : comparaison de blocs de luminance (cible contrastée, fond fixe) ;
+  arrêt quand la cible est perdue. Pas de suivi par couleur comme dans Regressi.
+- Chronophotographie : image PNG téléchargée (pixels qui diffèrent du fond).
+- Non porté : zoom de la vue, correction de distorsion, plusieurs étalons, réglage
+  luminosité/contraste.

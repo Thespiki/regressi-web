@@ -47,6 +47,8 @@ class AppState {
   nGraphes = $state<'un' | 'cote' | 'dessous'>('un');
   residus = $state(false);
   identifierPages = $state(false);
+  vecteurVitesse = $state(false);
+  vecteurAcceleration = $state(false);
   /** Handle du fichier ouvert (File System Access API) pour « Enregistrer » sans redemander. */
   fileHandle: FileSystemFileHandle | null = null;
 

@@ -89,3 +89,19 @@ describe('Pointage : suivi automatique', () => {
     expect(comp[(40 * W + 50) * 4]).toBe(30);
   });
 });
+
+import { vecteursCinematiques } from '../src/core/pointage/vecteurs';
+
+describe('Pointage : vecteurs vitesse et accélération', () => {
+  it('chute parabolique : v et a exacts aux points intérieurs', () => {
+    const t = Array.from({ length: 8 }, (_, i) => i * 0.04);
+    const x = t.map((s) => 2 * s), y = t.map((s) => 1 - 4.9 * s * s);
+    const { vx, vy, ax, ay } = vecteursCinematiques(t, x, y);
+    expect(Number.isNaN(vx[0])).toBe(true);
+    expect(vx[3]).toBeCloseTo(2, 10);
+    expect(vy[3]).toBeCloseTo(-9.8 * t[3], 10);
+    expect(Number.isNaN(ax[1])).toBe(true);
+    expect(ax[3]).toBeCloseTo(0, 10);
+    expect(ay[3]).toBeCloseTo(-9.8, 8);
+  });
+});
