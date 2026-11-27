@@ -48,6 +48,8 @@ class AppState {
   residus = $state(false);
   identifierPages = $state(false);
   vecteurVitesse = $state(false);
+  /** Fenêtre de pointage vidéo ou de lecture d'intensité d'une image, avec le fichier à ouvrir */
+  module = $state<{ genre: 'video' | 'image'; fichier: File | null } | null>(null);
   vecteurAcceleration = $state(false);
   /** Handle du fichier ouvert (File System Access API) pour « Enregistrer » sans redemander. */
   fileHandle: FileSystemFileHandle | null = null;
@@ -699,6 +701,14 @@ class AppState {
       this.fileHandle = null;
       this.modifie = true;
     }
+    this.fenetre = 'graphe';
+  }
+
+  /** Document lu dans un fichier d'un autre format (éphémérides…) */
+  recevoirFichier(doc: RegressiDoc, nom: string) {
+    this.charger(doc, nom);
+    this.fileHandle = null;
+    this.modifie = true;
     this.fenetre = 'graphe';
   }
 

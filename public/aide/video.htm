@@ -1,0 +1,133 @@
+﻿<!DOCTYPE html>
+
+<html>
+	
+<head>
+	<title>Video</title>
+	<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+	<meta http-equiv="X-UA-Compatible" content="IE=edge">
+	<meta name="description" content="Traitement de donn&eacute;es exp&eacute;rimentales" />
+    <meta name="generator" content="HelpNDoc Standard Edition 10.7.0.400" />
+	
+	
+	
+	<link type="text/css" rel="stylesheet" media="all" href="css/reset.css" />
+	<link type="text/css" rel="stylesheet" media="all" href="css/base.css" />
+	<link type="text/css" rel="stylesheet" media="all" href="css/hnd.css" />
+	<!--[if lte IE 8]>
+		<link type="text/css" rel="stylesheet" media="all" href="css/ielte8.css" />
+	<![endif]-->
+
+	<style type="text/css">
+		#topic_header
+		{
+			background-color: #EFEFEF;
+		}
+	</style>
+
+	
+
+	
+	
+	
+</head>
+
+<body>
+
+
+
+	
+		<div id="topic_header">
+			<div id="topic_header_content">
+				<h1>Video</h1>
+				
+				
+				<div id="topic_breadcrumb">
+					<a href="acquisition.htm">Acquisition</a> &rsaquo;&rsaquo; 
+				</div>
+				
+			</div>
+			
+			<div id="topic_header_nav">
+				
+				
+				<a href="acquisition.htm"><img src="img/arrow_up.png" alt="Parent"/></a>
+				
+				
+				
+				<a href="numerisationdunecourbe.htm"><img src="img/arrow_left.png" alt="Previous"/></a>
+				
+				
+				
+				<a href="chronophotographie.htm"><img src="img/arrow_right.png" alt="Next"/></a>
+				
+				
+			</div>
+			
+			<div class="clear"></div>
+		</div>
+	
+	
+	<div id="topic_content">
+		
+<p class="rvps13"><span class="rvts13">Ce module s'appuie sur </span><a class="rvts53" href="http://www.ffmpeg.org/" target="_blank">ffmpeg</a></p>
+<p class="rvps13"><span class="rvts13"><br/></span></p>
+<p class="rvps13"><img alt="" style="width : 40px; height : 40px; padding : 1px;" src="lib/ficopen.png"><span class="rvts13"> permet de charger un fichier vidéo.&nbsp;</span></p>
+<p class="rvps13"><span class="rvts13"><br/></span></p>
+<p class="rvps13"><span class="rvts13">On peut également faire une acquisition à partir d'une webcam. On termine en cliquant sur le bouton "Traiter".&nbsp;</span></p>
+<p class="rvps13"><span class="rvts13"><br/></span></p>
+<p class="rvps13"><span class="rvts13">Lors du chargement du fichier, celui-ci est transformé en suite d'images pour faciliter le traitement, ce qui occasionne un délai au démarrage.</span></p>
+<p class="rvps13"><span class="rvts13">Le fichier video est copié dans un répertoire temporaire, répertoire qui contient également les images. On utilise comme répertoire local le répertoire Windows pointé par la variable d'environnment TEMP ou TMP (il faut donc veiller à ce que ceux-ci soit accessibles). Si les variables d'environnement sont non renseignées, le répertoire est c:</span><span class="rvts50">\</span><span class="rvts13">temp.</span></p>
+<p class="rvps13"><span class="rvts13"><br/></span></p>
+<p class="rvps13"><span class="rvts13">Quelques options :&nbsp;</span></p>
+<ul style="text-indent: 0px; padding: 0; margin: 0 0 0 24px; list-style-position: outside; list-style-type: disc;">
+ <li class="rvps13 noindent"><span class="rvts13">On donne le nombre de points que l'on veut pointer sur chaque image.</span></li>
+ <li class="rvps13 noindent"><span class="rvts13">Les cases à cocher "axes" et "points" dans la barre de bouton supérieure permettent de laisser ou non des traces des points et de l'échelle. Les couleurs de tracé des axes et des points enregistrés sont réglables dans la barre de bouton supérieure. S'il y a plusieurs points par image, on peut imposer des couleurs différentes : lorsque vous changez la couleur, vous imposez la couleur du prochain point acquis.</span></li>
+ <li class="rvps13 noindent"><span class="rvts13">On peut choisir d'avoir une origine mobile en cochant une case dans "Axes et échelle" : dans ce cas pour chaque image, on clique d'abord sur l'origine puis sur les points à repérer.</span><br/><span class="rvts13">Remarque : une fois les points acquis dans un mode vous pouvez basculer dans l'autre mode, le point origine mobile devenant un point supplémentaire du mode origine fixe, et réciproquement le premier point du mode origine fixe devenant l'origine mobile.</span></li>
+ <li class="rvps13 noindent"><span class="rvts13">On peut déplacer l'origine fixe par cliquer-déplacer. On peut choisir d'avoir une orientation trigonométrique des axes (case à cocher sens trigonométrique dans "Axes et échelle"). On peut faire tourner les axes par glisser déplacer. &nbsp;Le bouton "RàZ axes" permet de remettre l'axe des abscisse vertical.</span></li>
+ <li class="rvps13 noindent"><span class="rvts13">Échelle : indiquer la longueur correspondante dans la zone d'édition du bandeau du milieu. Le logiciel suppose l'image orthonormée. On peut déplacer les extrémités de l'échelle par glisser déplacer.</span></li>
+ <li class="rvps13 noindent"><span class="rvts13">On peut faire tourner les axes, par exemple pour rectifier la verticalité d'une video ou suivre le mouvement sur un plan incliné. On peut remettre les axes parallèles aux bords de la video par le bouton "RàZ axes".</span></li>
+ <li class="rvps13 noindent"><span class="rvts13">Le bouton "suivi de couleur" permet de suivre la couleur d'un (ou des) points que l'on indique après avoir cliqué sur le bouton. Les données renvoyées sont RGBV (rouge, vert, bleu et valeur, le V de HSV).</span></li>
+</ul>
+<p class="rvps13"><span class="rvts13"><br/></span></p>
+<p class="rvps13"><img alt="" style="width : 40px; height : 40px; padding : 1px;" src="lib/GEARS.png"><span class="rvts13"> "Mesurer" permet de commencer les mesures. Un deuxième clic sur ce même bouton "STOP" permet d'arrêter.</span></p>
+<p class="rvps13"><img alt="" style="width : 40px; height : 40px; padding : 1px;" src="lib/graphreg.png"><span class="rvts13"> &nbsp;permet de traiter les données dans Regressi une fois qu'il y a suffisamment de points acquis.</span></p>
+<p class="rvps13"><img alt="" style="width : 40px; height : 40px; padding : 1px;" src="lib/exit.png"><span class="rvts13"> permet de quitter.</span></p>
+<p class="rvps13"><img alt="" style="width : 40px; height : 40px; padding : 1px;" src="lib/Play.png"><span class="rvts13"> permet de lire la vidéo à une vitesse réglable par la barre de défilement "Vitesse".</span></p>
+<p class="rvps13"><span class="rvts13">On peut prendre une image sur N images par l'éditeur à côté de "1/".</span></p>
+<p class="rvps13"><span class="rvts13"><br/></span></p>
+<p class="rvps13"><span class="rvts13">Sur la droite se trouve un tableau indiquant les coordonnées des points acquis. Vous pouvez changer la taille du tableau en déplaçant la bordure.</span></p>
+<p class="rvps13"><span class="rvts13">Il y a possibilité d'une loupe </span><img alt="" style="width : 40px; height : 40px; padding : 1px;" src="lib/LOUPE.png"><span class="rvts13"> (mettre un facteur supérieur à 1) qui agit localement pendant la mesure ou le déplacement de l'origine et de l'échelle.</span></p>
+<p class="rvps13"><span class="rvts13">Si on coche la case "mesures automatiques", un clic sur le bouton "Mesurer" &nbsp;</span><img alt="" style="width : 40px; height : 40px; padding : 1px;" src="lib/GEARS.png"><span class="rvts13"> vous demandera d'indiquer l'objet à suivre.</span></p>
+<p class="rvps13"><span class="rvts13">L'appui sur </span><img alt="" style="width : 40px; height : 40px; padding : 1px;" src="lib/chrono.png"><span class="rvts13"> génère une chronophotographie, vous devrez donner le nom du fichier image puis indiquer la cible à suivre.</span></p>
+<p class="rvps13"><span class="rvts13">Dans les deux cas, chronophotographie et mesures automatiques, le fond doit être stable et la cible posséder un bon contraste avec le fond. L'écart entre deux positions successives doit être faible (inférieure au dixième de la taille de l'image). La possibilité de faire une chronophotographie en ne prenant qu'une image sur N correspond au cas où les positions successives sont trop proches pour donner une image lisible.</span></p>
+<p class="rvps13"><span class="rvts13">On peut choisir la couleur des points acquis. Lors de l'acquisition de plusieurs points par image, le choix de la couleur fait pendant l'acquisition concerne le point courant.&nbsp;</span></p>
+<p class="rvps13"><span class="rvts13"><br/></span></p>
+<p class="rvps13"><span class="rvts13">Obturateur déroulant (Rolling shutter) : les caméras à base de CMOS exposent les différentes lignes avec un décalage temporel : si l'image est censée être prise à t, la nième ligne sera en fait enregistrée à t+n*Deltat. On peut corriger cet effet en indiquant dans la zone d'édition à côté de "Correction obturateur déroulant", la valeur du décalage entre le haut et le bas de l'image. Pour plus de renseignement taper "Rolling Shutter vs. Global Shutter" dans votre moteur de recherche.</span></p>
+<p class="rvps13"><span class="rvts13"><br/></span></p>
+<p class="rvps13"><span class="rvts13">Remarque : les vidéos acquises avec iPhone/iPad sont soumises au "Rolling Shutter", il faudra prévoir une correction négative si on prend l'iPhone "à l'envers", et selon l'axe des x en mode paysage. Les iPhones X ont réglé le problème.</span></p>
+<p class="rvps13"><span class="rvts13"><br/></span></p>
+<p class="rvps13"><span class="rvts56"><br/></span></p>
+<p class="rvps13"><span class="rvts30"><br/></span></p>
+
+	</div>
+	
+	
+		<div id="topic_footer">
+
+			<div id="topic_footer_content">
+				Copyright &copy; 2024, Evariste
+			</div>
+		</div>
+	
+
+	<div id="custom_footer"></div>
+
+	
+	
+
+	
+</body>
+	
+</html>
+

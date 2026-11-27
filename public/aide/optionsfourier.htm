@@ -1,0 +1,122 @@
+﻿<!DOCTYPE html>
+
+<html>
+	
+<head>
+	<title>Options Fourier</title>
+	<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+	<meta http-equiv="X-UA-Compatible" content="IE=edge">
+	<meta name="description" content="Traitement de donn&eacute;es exp&eacute;rimentales" />
+    <meta name="generator" content="HelpNDoc Standard Edition 10.7.0.400" />
+	
+	
+	
+	<link type="text/css" rel="stylesheet" media="all" href="css/reset.css" />
+	<link type="text/css" rel="stylesheet" media="all" href="css/base.css" />
+	<link type="text/css" rel="stylesheet" media="all" href="css/hnd.css" />
+	<!--[if lte IE 8]>
+		<link type="text/css" rel="stylesheet" media="all" href="css/ielte8.css" />
+	<![endif]-->
+
+	<style type="text/css">
+		#topic_header
+		{
+			background-color: #EFEFEF;
+		}
+	</style>
+
+	
+
+	
+	
+	
+</head>
+
+<body>
+
+
+
+	
+		<div id="topic_header">
+			<div id="topic_header_content">
+				<h1>Options Fourier</h1>
+				
+				
+				<div id="topic_breadcrumb">
+					<a href="fourier.htm">Fourier</a> &rsaquo;&rsaquo; 
+				</div>
+				
+			</div>
+			
+			<div id="topic_header_nav">
+				
+				
+				<a href="fourier.htm"><img src="img/arrow_up.png" alt="Parent"/></a>
+				
+				
+				
+				<a href="fourier.htm"><img src="img/arrow_left.png" alt="Previous"/></a>
+				
+				
+				
+				<a href="fenetrefourier.htm"><img src="img/arrow_right.png" alt="Next"/></a>
+				
+				
+			</div>
+			
+			<div class="clear"></div>
+		</div>
+	
+	
+	<div id="topic_content">
+		
+<ul style="text-indent: 0px; padding: 0; margin: 0 0 0 24px; list-style-position: outside; list-style-type: disc;">
+ <li class="rvps5 noindent"><a name="OPTIONSFOURIER"></a><span class="rvts14">Onglet calcul</span></li>
+ <ul style="text-indent: 0px; padding: 0; margin: 0 0 0 48px; list-style-position: outside; list-style-type: circle;">
+  <li class="rvps9 noindent"><span class="rvts14">Fréquence réduite</span><span class="rvts13"> : tracé en fonction de f/f0 où f0 est le pas de fréquence. Dans le cas où vous avez sélectionné une période, celle-ci est la fréquence du signal, l'axe est alors gradué en numéro d'harmonique.</span></li>
+  <ul style="text-indent: 0px; padding: 0; margin: 0 0 0 48px; list-style-position: outside; list-style-type: square;">
+   <li class="rvps10 noindent"><span class="rvts13">On suppose que les points sont répartis régulièrement entre t=0 et t final.&nbsp;</span></li>
+  </ul>
+  <li class="rvps9 noindent"><span class="rvts14">Lorsque </span><span class="rvts13">le nombre de points n'est pas une puissance de 2, on effectue un “&nbsp;Zero padding&nbsp;” i.e. qu'on complète avec des zéros jusqu'à avoir 2n points.</span></li>
+  <li class="rvps9 noindent"><span class="rvts14">Fenêtre</span><span class="rvts13"> : rectangulaire ou naturelle, Hamming (pour meilleure résolution en fréquence) ou sommet plat (pour meilleure résolution en amplitude) et naturelle corrigée (avec élimination, autant que faire se peut, des artefacts liés à la non synchronisation ; cela suppose que votre signal soit une somme de fonctions périodiques de période nettement plus petite que la durée d'acquisition).</span></li>
+  <ul style="text-indent: 0px; padding: 0; margin: 0 0 0 48px; list-style-position: outside; list-style-type: square;">
+   <li class="rvps10 noindent"><span class="rvts13">La fenêtre de Hamming est 0,54-0,46*cos(2 </span><span class="rvts15">π</span><span class="rvts13"> t/T).</span></li>
+   <li class="rvps10 noindent"><span class="rvts13">La fenêtre à toit plat est une moyenne de 9 pics autour d'un pic i avec les coefficients suivants&nbsp;:</span></li>
+   <li class="rvps10 noindent"><span class="rvts13">i&nbsp;: 1&nbsp;; i 1 : 0,934516&nbsp;; i 2 : 0,597986&nbsp;; i3 : 0,179644&nbsp;; i 4 : 0,015458.</span></li>
+   <li class="rvps10 noindent"><span class="rvts13">La fenêtre rectangulaire corrigée calcule les pics en supposant &nbsp;que les raies sont suffisamment espacées, et donne donc un résultat "exact" pour les harmoniques d'un signal ne respectant pas la synchronisation (correction de la fuite spectrale/leakage).&nbsp;</span></li>
+  </ul>
+ </ul>
+ <li class="rvps5 noindent"><span class="rvts14">Onglet</span><span class="rvts13"> </span><span class="rvts14">superposition</span></li>
+ <ul style="text-indent: 0px; padding: 0; margin: 0 0 0 48px; list-style-position: outside; list-style-type: circle;">
+  <li class="rvps9 noindent"><span class="rvts14">Enveloppe</span><span class="rvts13"> : trace, sous forme de ligne, le spectre a un pas plus fin (calcul sur 1024 points) que l'inverse du temps d'acquisition pour mettre en évidence les problèmes liés à la non-synchronisation (leakage). Cette enveloppe ne présente de l'intérêt que pour des points expérimentaux en petit nombre. Voir le fichier d'exemple fft.rw3.</span></li>
+  <li class="rvps9 noindent"><span class="rvts14">Superpose page</span><span class="rvts13"> : cocher cette case pour afficher plusieurs pages simultanément. On peut choisir les pages à superposer à l'aide du bouton </span><img alt="" style="width : 40px; height : 40px; vertical-align: bottom;" src="lib/Pages.gif"><span class="rvts13"> (toutes les pages par défaut). Remarque : pour superposer des graphes de différents fichiers, fusionner d'abord ceux-ci (menu Fichier Fusionner ou Page Nouvelle Fichier).</span></li>
+ </ul>
+ <li class="rvps5 noindent"><span class="rvts14">Onglet</span><span class="rvts13"> </span><span class="rvts14">représentation</span></li>
+ <ul style="text-indent: 0px; padding: 0; margin: 0 0 0 48px; list-style-position: outside; list-style-type: circle;">
+  <li class="rvps9 noindent"><span class="rvts14">Nombre d'harmoniques</span><span class="rvts13"> : permet de limiter le nombre d'harmoniques affichées.</span></li>
+  <li class="rvps9 noindent"><span class="rvts14">Décalage </span><span class="rvts13">:</span><span class="rvts14"> </span><span class="rvts13">écart en pixels entre les différents spectres.</span></li>
+  <li class="rvps9 noindent"><span class="rvts14">Décibel</span><span class="rvts13"> : axe Y gradué en dB. Dans ce cas, mini dB permet d'éliminer du graphe les harmoniques trop faibles.</span></li>
+ </ul>
+</ul>
+
+	</div>
+	
+	
+		<div id="topic_footer">
+
+			<div id="topic_footer_content">
+				Copyright &copy; 2024, Evariste
+			</div>
+		</div>
+	
+
+	<div id="custom_footer"></div>
+
+	
+	
+
+	
+</body>
+	
+</html>
+

@@ -4,11 +4,19 @@
  * Firefox/Safari : sélecteur de fichier + téléchargement.
  */
 import { app } from './state.svelte';
+import { lireVotable } from '../core/io/votable';
 
 const TYPES = [
   { description: 'Fichiers Regressi', accept: { 'application/octet-stream': ['.rw3'] } },
   { description: 'Tableaux de valeurs (texte, CSV)', accept: { 'text/plain': ['.txt', '.csv', '.dat'] } },
+  { description: 'Ephémérides IMCCE (VOTable)', accept: { 'text/xml': ['.xml'] } },
+  { description: 'Vidéos (pointage)', accept: { 'video/*': ['.mp4', '.webm', '.mov', '.avi', '.mkv', '.m4v'] } },
+  { description: 'Images (intensité lumineuse)', accept: { 'image/*': ['.png', '.jpg', '.jpeg', '.bmp', '.gif', '.webp'] } },
 ];
+const ACCEPT = '.rw3,.RW3,.txt,.csv,.dat,.tsv,.xml,.mp4,.webm,.mov,.avi,.mkv,.m4v,.png,.jpg,.jpeg,.bmp,.gif,.webp';
+
+const estVideo = (nom: string) => /\.(mp4|webm|mov|avi|mkv|m4v|mpg|mpeg|wmv|asf)$/i.test(nom);
+const estImage = (nom: string) => /\.(png|jpe?g|bmp|gif|webp)$/i.test(nom);
 
 /** Texte d'un fichier : UTF-8, sinon Windows-1252 (fichiers des anciens logiciels) */
 export function decoderTexte(bytes: Uint8Array): string {
@@ -21,7 +29,30 @@ export function decoderTexte(bytes: Uint8Array): string {
 
 const estTexte = (nom: string) => /\.(txt|csv|dat|tsv)$/i.test(nom);
 
-/** Ouvre un .rw3, ou un tableau de valeurs .txt / .csv */
+/** Ouvre un .rw3, un tableau de valeurs .txt / .csv, des éphémérides .xml, une vidéo ou une image (LitFichier) */
+async function ouvrirSelonType(f: File, transpose = false): Promise<boolean> {
+  const nom = f.name;
+  if (estVideo(nom)) {
+    app.module = { genre: 'video', fichier: f };
+    return false;
+  }
+  if (estImage(nom)) {
+    app.module = { genre: 'image', fichier: f };
+    return false;
+  }
+  const bytes = new Uint8Array(await f.arrayBuffer());
+  if (/\.xml$/i.test(nom)) {
+    try {
+      app.recevoirFichier(lireVotable(decoderTexte(bytes)), nom.replace(/\.[^.]*$/, '') + '.rw3');
+    } catch (e) {
+      app.info((e as Error).message, 'erreur');
+    }
+    return false;
+  }
+  ouvrirOctetsSelonType(bytes, nom, transpose);
+  return !estTexte(nom) && !transpose;
+}
+
 function ouvrirOctetsSelonType(bytes: Uint8Array, nom: string, transpose = false) {
   if (estTexte(nom) || transpose) {
     app.nouveauDepuisTexte(decoderTexte(bytes), nom.replace(/\.[^.]*$/, '') + '.rw3', transpose);
@@ -34,8 +65,7 @@ export async function ouvrirFichier(transpose = false) {
     try {
       const [h] = await w.showOpenFilePicker({ types: TYPES, multiple: false });
       const f: File = await h.getFile();
-      ouvrirOctetsSelonType(new Uint8Array(await f.arrayBuffer()), f.name, transpose);
-      app.fileHandle = estTexte(f.name) || transpose ? null : h;
+      app.fileHandle = (await ouvrirSelonType(f, transpose)) ? h : null;
     } catch (e) {
       if ((e as Error).name !== 'AbortError') app.info((e as Error).message, 'erreur');
     }
@@ -43,18 +73,18 @@ export async function ouvrirFichier(transpose = false) {
   }
   const input = document.createElement('input');
   input.type = 'file';
-  input.accept = '.rw3,.RW3,.txt,.csv,.dat,.tsv';
+  input.accept = ACCEPT;
   input.onchange = async () => {
     const f = input.files?.[0];
     if (!f) return;
-    ouvrirOctetsSelonType(new Uint8Array(await f.arrayBuffer()), f.name, transpose);
+    await ouvrirSelonType(f, transpose);
     app.fileHandle = null;
   };
   input.click();
 }
 
 export async function ouvrirFichierDepose(f: File) {
-  ouvrirOctetsSelonType(new Uint8Array(await f.arrayBuffer()), f.name);
+  await ouvrirSelonType(f);
   app.fileHandle = null;
 }
 

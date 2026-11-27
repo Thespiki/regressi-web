@@ -105,3 +105,29 @@ describe('Pointage : vecteurs vitesse et accélération', () => {
     expect(ay[3]).toBeCloseTo(-9.8, 8);
   });
 });
+
+import { profilIntensite } from '../src/core/pointage/profil';
+
+describe('Image : profil d\'intensité', () => {
+  // franges verticales : intensité (1 + cos(2πx/10))/2 en gris
+  const W = 60, H = 20;
+  const rgba = new Uint8ClampedArray(W * H * 4);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const v = Math.round(255 * (1 + Math.cos((2 * Math.PI * x) / 10)) / 2), j = (y * W + x) * 4;
+    rgba[j] = rgba[j + 1] = rgba[j + 2] = v;
+    rgba[j + 3] = 255;
+  }
+  it('horizontal, avec moyenne et échelle', () => {
+    const p = profilIntensite(rgba, W, H, { x: 50, y: 10 }, { x: 0, y: 10 }, 3, 1, 0.5);
+    expect(p.position.length).toBe(51);
+    expect(p.position[10]).toBeCloseTo(5, 10);
+    expect(p.L[0]).toBeCloseTo(1, 2);
+    expect(p.L[5]).toBeCloseTo(0, 2);
+    expect(p.R[10]).toBeCloseTo(1, 2);
+  });
+  it('oblique : distance réelle le long du segment', () => {
+    const p = profilIntensite(rgba, W, H, { x: 0, y: 0 }, { x: 10, y: 10 });
+    expect(p.position.length).toBe(11);
+    expect(p.position[10]).toBeCloseTo(Math.hypot(10, 10), 10);
+  });
+});

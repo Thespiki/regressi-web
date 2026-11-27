@@ -1,0 +1,190 @@
+﻿<!DOCTYPE html>
+
+<html>
+	
+<head>
+	<title>Python</title>
+	<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+	<meta http-equiv="X-UA-Compatible" content="IE=edge">
+	<meta name="description" content="Traitement de donn&eacute;es exp&eacute;rimentales" />
+    <meta name="generator" content="HelpNDoc Standard Edition 10.7.0.400" />
+	
+	
+	
+	<link type="text/css" rel="stylesheet" media="all" href="css/reset.css" />
+	<link type="text/css" rel="stylesheet" media="all" href="css/base.css" />
+	<link type="text/css" rel="stylesheet" media="all" href="css/hnd.css" />
+	<!--[if lte IE 8]>
+		<link type="text/css" rel="stylesheet" media="all" href="css/ielte8.css" />
+	<![endif]-->
+
+	<style type="text/css">
+		#topic_header
+		{
+			background-color: #EFEFEF;
+		}
+	</style>
+
+	
+
+	
+	
+	
+</head>
+
+<body>
+
+
+
+	
+		<div id="topic_header">
+			<div id="topic_header_content">
+				<h1>Python</h1>
+				
+				
+				<div id="topic_breadcrumb">
+					<a href="fenetregrandeurs.htm">Fen&ecirc;tre grandeurs</a> &rsaquo;&rsaquo; 
+				</div>
+				
+			</div>
+			
+			<div id="topic_header_nav">
+				
+				
+				<a href="fenetregrandeurs.htm"><img src="img/arrow_up.png" alt="Parent"/></a>
+				
+				
+				
+				<a href="entreededonneesauclavier.htm"><img src="img/arrow_left.png" alt="Previous"/></a>
+				
+				
+				
+				<a href="general.htm"><img src="img/arrow_right.png" alt="Next"/></a>
+				
+				
+			</div>
+			
+			<div class="clear"></div>
+		</div>
+	
+	
+	<div id="topic_content">
+		
+<p class="rvps2"><span class="rvts28">On peut créer des grandeurs en faisant tourner un script Python. Les tests on été faits avec Python 3.7, 3.8 et l'installation de Python de Python.org</span></p>
+<p class="rvps2"><span class="rvts28"><br/></span></p>
+<p class="rvps2"><span class="rvts28">Cela impose d'importer et d'exporter les valeurs des grandeurs de Regressi dans Python. On utilise pour cela un module Regressi :</span></p>
+<p class="rvps2"><span class="rvts50">import Regressi </span><span class="rvts28">avec la syntaxe</span><span class="rvts50"> import Regressi as R </span><span class="rvts28">éventuellement pour alléger la frappe.</span></p>
+<p class="rvps2"><span class="rvts28">La syntaxe</span><span class="rvts50"> from Regressi import * </span><span class="rvts28">est à éviter : si z n'est pas déjà définie dans Regressi, comment savoir si </span><span class="rvts50">z=</span><span class="rvts28"> désigne le calcul d'une grandeur intermédiaire ou celui d'une grandeur à renvoyer à Regressi ?</span></p>
+<p class="rvps2"><span class="rvts28"><br/></span></p>
+<p class="rvps2"><span class="rvts28">Les grandeurs ont le même nom que dans Regressi avec le préfixe Regressi (ou R en cas de import as R) et l'incertitude sur la grandeur x est notée u_x. Les variables sont importées sous Python sous forme de liste de flottant et les paramètres sous forme de flottant.&nbsp;</span></p>
+<p class="rvps2"><span class="rvts50"><br/></span></p>
+<p class="rvps2"><span class="rvts28">On peut alors taper qqch du genre (avec des grandeurs expérimentales dans Regressi x y et t) :&nbsp;</span></p>
+<p class="rvps2"><span class="rvts50"><br/></span></p>
+<p class="rvps2"><span class="rvts50">import Regressi as R</span></p>
+<p class="rvps2"><span class="rvts50">N=len(R.t)</span></p>
+<p class="rvps2"><span class="rvts50">R.xmoy=0</span></p>
+<p class="rvps2"><span class="rvts50">k=2</span></p>
+<p class="rvps2"><span class="rvts50">for </span><span class="rvts47">i in range(0,N,1) :</span></p>
+<p class="rvps2"><span class="rvts47">&nbsp; &nbsp; R.z[i]=(R.x[i]**2)*k</span></p>
+<p class="rvps2"><span class="rvts47">&nbsp; &nbsp; </span><span class="rvts50">R.</span><span class="rvts47">xmoy+=</span><span class="rvts50">R.</span><span class="rvts47">x[ï]</span></p>
+<p class="rvps2"><span class="rvts50">R.</span><span class="rvts47">xmoy=</span><span class="rvts50">R.</span><span class="rvts47">xmoy/N</span></p>
+<p class="rvps2"><span class="rvts47"><br/></span></p>
+<p class="rvps2"><span class="rvts22">Cela va créer dans le memo expressions les deux lignes nécessaires pour récupérer les valeurs (vous pouvez taper ces lignes préalablement) :&nbsp;</span></p>
+<p class="rvps2"><span class="rvts22">xmoy=PyPar()</span></p>
+<p class="rvps2"><span class="rvts22">z=Python()</span></p>
+<p class="rvps2"><span class="rvts22"><br/></span></p>
+<p class="rvps2"><span class="rvts22">k est un intermédiaire et ne sera pas récupéré.</span></p>
+<p class="rvps2"><span class="rvts22"><br/></span></p>
+<p class="rvps2"><span class="rvts22">Vous pouvez importer les modules de base :&nbsp;</span></p>
+<p class="rvps17"><span class="rvts22">sys, &nbsp;time, math, array, cmath, itertools, errno, os, random</span></p>
+<p class="rvps17"><span class="rvts22"><br/></span></p>
+<p class="rvps17"><span class="rvts22">Pour les autres modules, il faut que ceux-ci soient accessibles dans votre répertoire Python, cela devrait marcher automatiquement sans aucune configuration particulière.&nbsp;</span></p>
+<p class="rvps17"><span class="rvts22">En cas de problème, essayer de </span><span class="rvts40">lancer pip :</span></p>
+<p class="rvps2"><span class="rvts48">python </span><span class="rvts49">-</span><span class="rvts48">m pip install </span><span class="rvts49">--</span><span class="rvts48">user numpy&nbsp;</span></p>
+<p class="rvps2"><span class="rvts48">python </span><span class="rvts49">-</span><span class="rvts48">m pip install </span><span class="rvts49">--</span><span class="rvts48">user matplotlib</span></p>
+<p class="rvps2"><span class="rvts48"><br/></span></p>
+<p class="rvps2"><span class="rvts48">ou&nbsp;</span></p>
+<p class="rvps17"><span class="rvts47"><br/></span></p>
+<p class="rvps2"><span class="rvts48">py </span><span class="rvts49">-</span><span class="rvts48">m pip install numpy&nbsp;</span></p>
+<p class="rvps2"><span class="rvts48">py </span><span class="rvts49">-</span><span class="rvts48">m pip install matplotlib</span></p>
+<p class="rvps2"><span class="rvts48"><br/></span></p>
+<p class="rvps17"><span class="rvts22">Tests faits pour numpy avec le script ci-dessous :</span></p>
+<p class="rvps17"><span class="rvts47"><br/></span></p>
+<p class="rvps18"><span class="rvts46">import numpy as np</span></p>
+<p class="rvps18"><span class="rvts46">import matplotlib as plt</span></p>
+<p class="rvps18"><span class="rvts46"><br/></span></p>
+<p class="rvps18"><span class="rvts46">X = np.linspace(-np.pi, np.pi, 256)</span></p>
+<p class="rvps18"><span class="rvts46">C,S = np.cos(X), np.sin(X)</span></p>
+<p class="rvps18"><span class="rvts46">plt.plot(X,C,'go-',label='cos')</span></p>
+<p class="rvps18"><span class="rvts46">plt.plot(X,S)</span></p>
+<p class="rvps18"><span class="rvts46">plt.axis()</span></p>
+<p class="rvps18"><span class="rvts46">plt.show()</span></p>
+<p class="rvps18"><span class="rvts46"><br/></span></p>
+<p class="rvps2"><span class="rvts22">Attention : la fonction show() de matplotlib est bloquante, si vous ne fermez pas la fenêtre graphique Python, les résultats des calculs ne seront pas récupérés dans Regressi &nbsp;et la fermeture de Regressi posera problème.</span></p>
+<p class="rvps2"><span class="rvts22">Même problème avec les fenêtres PyQt5.</span></p>
+<p class="rvps2"><span class="rvts46"><br/></span></p>
+<p class="rvps2"><span class="rvts28">Si vous voulez utiliser des modules personnels, indiquer le chemin correspondant dans Options, onglet répertoire.</span></p>
+<p class="rvps18"><span class="rvts46"><br/></span></p>
+<p class="rvps2"><span class="rvts22">Vous pouvez imprimer par</span><span class="rvts47"> print </span><span class="rvts22">: la sortie est dans le memo résultat en-dessous du memo source.&nbsp;</span></p>
+<p class="rvps2"><span class="rvts22">Dans ce même memo, vous aurez les messages d'erreur de Python.</span></p>
+<p class="rvps2"><span class="rvts22"><br/></span></p>
+<p class="rvps2"><span class="rvts22">Autre exemple :</span></p>
+<p class="rvps2"><span class="rvts22">&nbsp; &nbsp; &nbsp; import Regressi as R</span></p>
+<p class="rvps2"><span class="rvts22">&nbsp; &nbsp; &nbsp; import numpy as np</span></p>
+<p class="rvps2"><span class="rvts22">&nbsp; &nbsp; &nbsp; import serial</span></p>
+<p class="rvps2"><span class="rvts22">&nbsp; &nbsp; &nbsp;&nbsp;</span></p>
+<p class="rvps2"><span class="rvts22">&nbsp; &nbsp; &nbsp; arduino = serial.Serial()</span></p>
+<p class="rvps2"><span class="rvts22">&nbsp; &nbsp; &nbsp; arduino.port = "COM4"</span></p>
+<p class="rvps2"><span class="rvts22">&nbsp; &nbsp; &nbsp; arduino.baudrate = 9600</span></p>
+<p class="rvps2"><span class="rvts22">&nbsp; &nbsp; &nbsp; arduino.open()</span></p>
+<p class="rvps2"><span class="rvts22">&nbsp; &nbsp; &nbsp; # t est une grandeur de Regressi</span></p>
+<p class="rvps2"><span class="rvts22">&nbsp; &nbsp; &nbsp; N = len(R.t)</span></p>
+<p class="rvps2"><span class="rvts22">&nbsp; &nbsp; &nbsp; for i in range(0,N,1):</span></p>
+<p class="rvps2"><span class="rvts22">&nbsp; &nbsp; &nbsp;&nbsp;</span><span class="rvts22"> &nbsp; &nbsp; &nbsp; &nbsp;</span><span class="rvts22">valeur = arduino.readline()</span></p>
+<p class="rvps2"><span class="rvts22">&nbsp; &nbsp; &nbsp;&nbsp;</span><span class="rvts22"> &nbsp; &nbsp; &nbsp; &nbsp;</span><span class="rvts22">valeur = valeur.decode(''utf-8'')</span></p>
+<p class="rvps2"><span class="rvts22">&nbsp; &nbsp; &nbsp;&nbsp;</span><span class="rvts22"> &nbsp; &nbsp; &nbsp; &nbsp;</span><span class="rvts22">valeurV = float(valeur)</span></p>
+<p class="rvps2"><span class="rvts22">&nbsp; &nbsp; &nbsp;&nbsp;</span><span class="rvts22"> &nbsp; &nbsp; &nbsp; &nbsp;</span><span class="rvts22">R.z[i] = valeurV</span></p>
+<p class="rvps2"><span class="rvts22">&nbsp; &nbsp; &nbsp; arduino.close()</span></p>
+<p class="rvps2"><span class="rvts22">&nbsp; &nbsp; &nbsp;# X et C ne sont pas transmis à Regressi (pas de préfixe R.)</span></p>
+<p class="rvps2"><span class="rvts22">&nbsp; &nbsp; &nbsp; X = np.linspace(-np.pi, np.pi, N)</span></p>
+<p class="rvps2"><span class="rvts22">&nbsp; &nbsp; &nbsp; C = np.cos(X)</span></p>
+<p class="rvps2"><span class="rvts22">&nbsp; &nbsp; &nbsp; # ce qui suit est un exemple de création de grandeurs w,u et cte</span></p>
+<p class="rvps2"><span class="rvts22">&nbsp; &nbsp; &nbsp; R.cte=0</span></p>
+<p class="rvps2"><span class="rvts22">&nbsp; &nbsp; &nbsp; for i in range(0,N,1) :</span></p>
+<p class="rvps2"><span class="rvts22">&nbsp; &nbsp; &nbsp;&nbsp;</span><span class="rvts22"> &nbsp; &nbsp; &nbsp; &nbsp;</span><span class="rvts22">R.w[i] = 2*t[i]</span></p>
+<p class="rvps2"><span class="rvts22">&nbsp; &nbsp; &nbsp;&nbsp;</span><span class="rvts22"> &nbsp; &nbsp; &nbsp; &nbsp;</span><span class="rvts22">R.cte += t[i]</span></p>
+<p class="rvps2"><span class="rvts22">&nbsp; &nbsp; &nbsp;&nbsp;</span><span class="rvts22"> &nbsp; &nbsp; &nbsp; &nbsp;</span><span class="rvts22">R.u[i] = C[i]</span></p>
+<p class="rvps2"><span class="rvts22">&nbsp; &nbsp; &nbsp; print(R.cte)</span></p>
+<p class="rvps2"><span class="rvts22"><br/></span></p>
+<p class="rvps2"><span class="rvts22">En cas de problème</span></p>
+<p class="rvps2"><span class="rvts22">Vous devez avoir</span><span class="rvts28"> installé Python (32 bits nécessaire pour converser avec la DLL !) sur votre ordinateur, Regressi utilisera la version la plus récente. Python est trouvé grâce à la variable d'environnement PATH de Windows dans laquelle votre installation de Python a créé un chemin qui est chez moi :</span></p>
+<p class="rvps2"><span class="rvts50">C:\Users\JMM\AppData\Local\Programs\Python\Python37-32\</span></p>
+<p class="rvps2"><span class="rvts28">Le bouton en bas à droite "Chemins Lib, DLL" écrira dans le memo résultat les chemins de la DLL Python (par ex. &nbsp;de python37.dll) et ceux des bibliothèques (numpy, ...) et des DLL des modules (par ex. sql ou tk).</span></p>
+<p class="rvps2"><span class="rvts50"><br/></span></p>
+<p class="rvps2"><span class="rvts50">Il faut un installateur de Python, pas simplement récupérer la DLL. La distributions "Python software fondation" </span><a class="rvts51" href="https://www.python.org/downloads/">Python.org</a><span class="rvts50"> convient. EduPython n'installe pas la DLL. Python 3.7 du Microsoft Store ne convient pas. Les distributions Enthought Canopy, Anaconda ne marchent pas non plus.</span></p>
+<p class="rvps2"><span class="rvts50"><br/></span></p>
+<p class="rvps2"><span class="rvts50">La distribution Anaconda convient à condition d'utiliser la version 64 bits de regressi : regressi64.exe&nbsp;</span></p>
+<p class="rvps2"><span class="rvts28"><br/></span></p>
+<p class="rvps2"><span class="rvts28"><br/></span></p>
+
+	</div>
+	
+	
+		<div id="topic_footer">
+
+			<div id="topic_footer_content">
+				Copyright &copy; 2024, Evariste
+			</div>
+		</div>
+	
+
+	<div id="custom_footer"></div>
+
+	
+	
+
+	
+</body>
+	
+</html>
+

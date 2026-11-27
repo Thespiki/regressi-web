@@ -1,0 +1,111 @@
+﻿<!DOCTYPE html>
+
+<html>
+	
+<head>
+	<title>D&eacute;riv&eacute;e et int&eacute;grale</title>
+	<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+	<meta http-equiv="X-UA-Compatible" content="IE=edge">
+	<meta name="description" content="Traitement de donn&eacute;es exp&eacute;rimentales" />
+    <meta name="generator" content="HelpNDoc Standard Edition 10.7.0.400" />
+	
+	
+	
+	<link type="text/css" rel="stylesheet" media="all" href="css/reset.css" />
+	<link type="text/css" rel="stylesheet" media="all" href="css/base.css" />
+	<link type="text/css" rel="stylesheet" media="all" href="css/hnd.css" />
+	<!--[if lte IE 8]>
+		<link type="text/css" rel="stylesheet" media="all" href="css/ielte8.css" />
+	<![endif]-->
+
+	<style type="text/css">
+		#topic_header
+		{
+			background-color: #EFEFEF;
+		}
+	</style>
+
+	
+
+	
+	
+	
+</head>
+
+<body>
+
+
+
+	
+		<div id="topic_header">
+			<div id="topic_header_content">
+				<h1>D&eacute;riv&eacute;e et int&eacute;grale</h1>
+				
+				
+				<div id="topic_breadcrumb">
+					<a href="calculs.htm">Calculs</a> &rsaquo;&rsaquo; 
+				</div>
+				
+			</div>
+			
+			<div id="topic_header_nav">
+				
+				
+				<a href="calculs.htm"><img src="img/arrow_up.png" alt="Parent"/></a>
+				
+				
+				
+				<a href="complexes.htm"><img src="img/arrow_left.png" alt="Previous"/></a>
+				
+				
+				
+				<a href="fonctionsparticulieres.htm"><img src="img/arrow_right.png" alt="Next"/></a>
+				
+				
+			</div>
+			
+			<div class="clear"></div>
+		</div>
+	
+	
+	<div id="topic_content">
+		
+<ul style="text-indent: 0px; padding: 0; margin: 0 0 0 24px; list-style-position: outside; list-style-type: disc;">
+ <li class="rvps5 noindent"><a name="DERIVEE"></a><span class="rvts14">diff</span><span class="rvts13">(y,x) : calcule la dérivée =d(y)/d(x) : la méthode de calcul est modifiable par l'intermédiaire du menu </span><a class="rvts17" href="options.htm">Options</a><span class="rvts13">. On effectue un lissage sur N points, centrés sur le point courant, par un polynôme d'ordre p (N et p sont paramétrables directement dans l'expression : diff(y,x,p,N) ou dans les options, onglet calcul), puis on détermine la dérivée par calcul de la valeur de la dérivée du polynôme. Si vous avez des données avec une haute fréquence d'échantillonnage ou beaucoup de bruit, vous avez intérêt à prendre N grand. On peut aussi utiliser la syntaxe d(y)/d(x).</span></li>
+ <ul style="text-indent: 0px; padding: 0; margin: 0 0 0 48px; list-style-position: outside; list-style-type: circle;">
+  <li class="rvps6 noindent"><span class="rvts13">Le choix linéaire convient la plupart du temps. Le choix parabolique est utile pour déterminer convenablement les dérivées aux extrémités. Pour les points extrêmes, le problème est que le point courant n'est pas au centre du lissage. Cela fausse donc le résultat. Si on prend le cas d'une concavité initiale vers le bas, la valeur de la dérivée sera systématiquement affectée d'une erreur par défaut. Si on effectue un lissage parabolique, la valeur obtenue devient correcte aux extrémités pour une parabole, et cela se généralise aux courbes "raisonnables".</span></li>
+  <li class="rvps6 noindent"><span class="rvts13">Pour les extrémités, le calcul ne peut se faire de manière centrée, et vous pouvez soit permettre le cacul à droite ou à gauche en cochant "Calcul de la dérivée aux points extrêmes" ou ne pas prendre en compte ces points dans le calcul de la dérivée en décohant cette case.</span></li>
+ </ul>
+ <li class="rvps5 noindent"><a name="DERIVEE"></a><span class="rvts14">diff2</span><span class="rvts13">(y,x) : calcule la dérivée seconde = </span><img alt="" style="padding : 1px;" src="lib/deriveeSec.png"><span class="rvts13">. A utiliser de préférence à deux dérivées successives : la dérivation numérique est générateur de bruit.</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">intg</span><span class="rvts13">(f,x) : intégrale numérique pour le point courant numéro i :</span></li>
+ <ul style="text-indent: 0px; padding: 0; margin: 0 0 0 48px; list-style-position: outside; list-style-type: circle;">
+  <li class="rvps6 noindent"><span class="rvts13">valeur en i = somme pour i variant de 2 à i de (f(i-1)+f(i))/2)*(x(i-1)-x(i)). x étant ordonné dans le sens croissant.</span></li>
+  <li class="rvps6 noindent"><span class="rvts13">Exemple : vous avez enregistré l'intensité d'une force F en fonction de la position x, vous pouvez créer Ep, énergie potentielle, en prenant comme variable x et comme fonction -F.&nbsp;</span></li>
+  <li class="rvps6 noindent"><span class="rvts13">Ces trois fonctions doivent apparaître seules dans une définition y=diff(x,t) mais pas y=diff(x,t)*3.</span></li>
+ </ul>
+ <li class="rvps5 noindent"><span class="rvts14">intg</span><span class="rvts13">(f,x,a,b) : intégrale numérique de a à b : cette fonction renvoie un paramètre.</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">intgd</span><span class="rvts13">(a,inf,sup,f) : a est la variable </span><span class="rvts16">muette</span><span class="rvts13"> d'intégration, inf et sup sont les bornes inférieure et supérieure d'intégration et f la fonction à intégrer . Cette fonction peut apparaître à l'intérieur d'une expression. Le résultat est somme de f(a) da, a variant de inf à sup. C</span><span class="rvts19">ela permet d'introduire des fonctions définies par une intégrale, par exemple les intégrales de Fresnel.</span></li>
+</ul>
+<p class="rvps7"><span class="rvts18"><br/></span></p>
+
+	</div>
+	
+	
+		<div id="topic_footer">
+
+			<div id="topic_footer_content">
+				Copyright &copy; 2024, Evariste
+			</div>
+		</div>
+	
+
+	<div id="custom_footer"></div>
+
+	
+	
+
+	
+</body>
+	
+</html>
+

@@ -13,7 +13,7 @@
   } from '../../core/pointage/pointage';
   import { luminance, suivreCible, superposerImage } from '../../core/pointage/suivi';
 
-  let { fermer }: { fermer: () => void } = $props();
+  let { fermer, fichier = null }: { fermer: () => void; fichier?: File | null } = $props();
 
   const COULEURS = ['#ff0000', '#0050ff', '#00a000', '#c000c0', '#d08000'];
 
@@ -87,6 +87,10 @@
 
   // ------------------------------------------------------------------
   // Chargement
+
+  $effect(() => {
+    if (fichier) ouvrir(fichier);
+  });
 
   async function ouvrir(f: File) {
     arreterCamera();

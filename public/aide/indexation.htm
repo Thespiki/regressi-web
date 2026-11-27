@@ -1,0 +1,97 @@
+﻿<!DOCTYPE html>
+
+<html>
+	
+<head>
+	<title>Indexation</title>
+	<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+	<meta http-equiv="X-UA-Compatible" content="IE=edge">
+	<meta name="description" content="Traitement de donn&eacute;es exp&eacute;rimentales" />
+    <meta name="generator" content="HelpNDoc Standard Edition 10.7.0.400" />
+	
+	
+	
+	<link type="text/css" rel="stylesheet" media="all" href="css/reset.css" />
+	<link type="text/css" rel="stylesheet" media="all" href="css/base.css" />
+	<link type="text/css" rel="stylesheet" media="all" href="css/hnd.css" />
+	<!--[if lte IE 8]>
+		<link type="text/css" rel="stylesheet" media="all" href="css/ielte8.css" />
+	<![endif]-->
+
+	<style type="text/css">
+		#topic_header
+		{
+			background-color: #EFEFEF;
+		}
+	</style>
+
+	
+
+	
+	
+	
+</head>
+
+<body>
+
+
+
+	
+		<div id="topic_header">
+			<div id="topic_header_content">
+				<h1>Indexation</h1>
+				
+				
+				<div id="topic_breadcrumb">
+					<a href="calculs.htm">Calculs</a> &rsaquo;&rsaquo; 
+				</div>
+				
+			</div>
+			
+			<div id="topic_header_nav">
+				
+				
+				<a href="calculs.htm"><img src="img/arrow_up.png" alt="Parent"/></a>
+				
+				
+				
+				<a href="incertitudes.htm"><img src="img/arrow_left.png" alt="Previous"/></a>
+				
+				
+				
+				<a href="fonctionsstatistiques.htm"><img src="img/arrow_right.png" alt="Next"/></a>
+				
+				
+			</div>
+			
+			<div class="clear"></div>
+		</div>
+	
+	
+	<div id="topic_content">
+		
+<p class="rvps5"><span class="rvts13">On peut indexer les variables et les paramètres à l'aide de crochets [ ] :</span></p>
+<p class="rvps5"><span class="rvts13">Pour les </span><span class="rvts14">variables</span><span class="rvts13">, à l'intérieur de [ ], i désigne la ligne courante, la première ligne étant numérotée 0. La désignation de la valeur de la grandeur G d'une autre ligne se fait par G[expression fonction de i], i n'étant interprété ainsi qu'à l'intérieur des crochets. Si l'expression renvoie une valeur non entière, on prend l'entier le plus proche. Lorsque la valeur désigne un numéro de ligne inférieur (resp. supérieur) à la première (resp. dernière), on peut, selon l'option choisie dans Options, onglet Calcul, soit ne pas prendre pas en compte la ligne (utile pour les dérivations centrées aux extrémités v[i]=(x[i+1]-x[i-1])/(t[i+1]-t[i-1]), soit considérer la valeur comme nulle (utile pour les premiers points d'un filtre numérique s[i]=e[i]-0.2*s[i-1]. Donc G[i-1] désigne la valeur de G à la ligne précédent la ligne courante, on peut donc définir une vitesse par v=(x[i+1]-x[i-1])/(t[i+1]-t[i-1]) et les premier et dernier points n'auront pas de vitesse définies. Pour les affectations de variables, les seules syntaxes permises sont v[i]= et v[0]=, autrement dit pas d'expression possible à l'intérieur des crochets.</span></p>
+<p class="rvps5"><span class="rvts13">Pour les </span><span class="rvts14">paramètres</span><span class="rvts13">, la valeur entre crochets [ ] désigne la page et donc L[3] désigne la valeur de L dans la troisième page, on peut donc faire des calculs entre pages de type M=(L[3]-L[4])/4.</span></p>
+
+	</div>
+	
+	
+		<div id="topic_footer">
+
+			<div id="topic_footer_content">
+				Copyright &copy; 2024, Evariste
+			</div>
+		</div>
+	
+
+	<div id="custom_footer"></div>
+
+	
+	
+
+	
+</body>
+	
+</html>
+

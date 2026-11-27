@@ -1,0 +1,121 @@
+﻿<!DOCTYPE html>
+
+<html>
+	
+<head>
+	<title>Filtres</title>
+	<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+	<meta http-equiv="X-UA-Compatible" content="IE=edge">
+	<meta name="description" content="Traitement de donn&eacute;es exp&eacute;rimentales" />
+    <meta name="generator" content="HelpNDoc Standard Edition 10.7.0.400" />
+	
+	
+	
+	<link type="text/css" rel="stylesheet" media="all" href="css/reset.css" />
+	<link type="text/css" rel="stylesheet" media="all" href="css/base.css" />
+	<link type="text/css" rel="stylesheet" media="all" href="css/hnd.css" />
+	<!--[if lte IE 8]>
+		<link type="text/css" rel="stylesheet" media="all" href="css/ielte8.css" />
+	<![endif]-->
+
+	<style type="text/css">
+		#topic_header
+		{
+			background-color: #EFEFEF;
+		}
+	</style>
+
+	
+
+	
+	
+	
+</head>
+
+<body>
+
+
+
+	
+		<div id="topic_header">
+			<div id="topic_header_content">
+				<h1>Filtres</h1>
+				
+				
+				<div id="topic_breadcrumb">
+					<a href="calculs.htm">Calculs</a> &rsaquo;&rsaquo; 
+				</div>
+				
+			</div>
+			
+			<div id="topic_header_nav">
+				
+				
+				<a href="calculs.htm"><img src="img/arrow_up.png" alt="Parent"/></a>
+				
+				
+				
+				<a href="trigonometrie.htm"><img src="img/arrow_left.png" alt="Previous"/></a>
+				
+				
+				
+				<a href="methodedeulersimulation.htm"><img src="img/arrow_right.png" alt="Next"/></a>
+				
+				
+			</div>
+			
+			<div class="clear"></div>
+		</div>
+	
+	
+	<div id="topic_content">
+		
+<ul style="text-indent: 0px; padding: 0; margin: 0 0 0 24px; list-style-position: outside; list-style-type: disc;">
+ <li class="rvps5 noindent"><a name="FILTRES"></a><span class="rvts14">filtre</span><span class="rvts13">(x,G(f)) : filtre la variable x dans l'espace des fréquences G(f) étant le gain du filtre.</span></li>
+ <ul style="text-indent: 0px; padding: 0; margin: 0 0 0 48px; list-style-position: outside; list-style-type: circle;">
+  <li class="rvps6 noindent"><span class="rvts13">Ex 1 : z=filtre(x,1/(1+j*f/1000)) qui traverse un passe-bas de fréquence de coupure 1 kHz.</span></li>
+  <li class="rvps6 noindent"><span class="rvts13">Ex 2 : z=filtre(x,exp(j*pi/6)) qui déphase toutes les harmoniques de pi/6 (même spectre mais pas même fonction !).</span></li>
+  <li class="rvps6 noindent"><span class="rvts13">Si vous “&nbsp;oubliez&nbsp;” la variable x, F=filtre(1/(1+j*f/1000)), cela définit un filtre : il est alors possible de tracer la courbe de réponse en norme dans la fenêtre FFT. Dans la fenêtre temporelle vous aurez la réponse impulsionnelle du filtre.Vous pouvez utiliser ensuite ce filtre : z=filtre(x,F).</span></li>
+  <li class="rvps6 noindent"><span class="rvts13">Voir le fichier d'exemple filtre.rw3</span></li>
+ </ul>
+ <li class="rvps5 noindent"><span class="rvts14">env(x)</span><span class="rvts13"> : détermine l'enveloppe haute d'un signal x par dérivation pour repérer les maxima. Pour le lissage éventuellement nécessaire, cette fonction utilise les paramètres de la dérivée.&nbsp;</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">env(x,FFT)</span><span class="rvts13"> : détermine l'enveloppe haute d'un signal x comme la norme du signal analytique déterminé par une FFT.</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">env(x,mini)</span><span class="rvts13"> : détermine l'enveloppe basse d'un signal x.</span></li>
+ <ul style="text-indent: 0px; padding: 0; margin: 0 0 0 48px; list-style-position: outside; list-style-type: circle;">
+  <li class="rvps6 noindent"><span class="rvts13">Ces fonctions doivent apparaître seules dans une définition y=env(x) mais pas y=env(x)*3.</span></li>
+  <li class="rvps6 noindent"><span class="rvts13">Voir le fichier d'exemple osccoup.rw3</span></li>
+ </ul>
+ <li class="rvps5 noindent"><span class="rvts14">env(x,equation)</span><span class="rvts13"> : détermine les valeurs d'une fonction lissée entre les points obéissant à l'équation.</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">harm</span><span class="rvts13">(x,debut,fin) : reconstitue un signal obtenu par un filtre idéal coupant les composantes de Fourier en dehors de l'intervalle début à fin. Début et fin sont des entiers et représentent le numéro de l'harmonique.</span></li>
+ <ul style="text-indent: 0px; padding: 0; margin: 0 0 0 48px; list-style-position: outside; list-style-type: circle;">
+  <li class="rvps6 noindent"><span class="rvts13">Exemple 1 : harm(x,1,1) donne le fondamental de x si la FFT est effectuée sur une période.</span></li>
+  <li class="rvps6 noindent"><span class="rvts13">Exemple 2 : harm(x,1,5) somme les cinq premières harmoniques de x si la FFT est effectuée sur une période.</span></li>
+  <li class="rvps6 noindent"><span class="rvts13">Voir le fichier d'exemple harm.rw3</span></li>
+ </ul>
+ <li class="rvps5 noindent"><span class="rvts14">corr</span><span class="rvts13">(x,y) : fonction de corrélation de x et y. Le résultat de cette fonction est relatif au décalage t. Pour que la courbe soit interprétée correctement, il faut donc utiliser en abscisse ce décalage qui est fourni par la fonction </span><span class="rvts14">tcorr(t)</span><span class="rvts13">&nbsp;: si le temps, supposé être la première colonne, va de t1 à t1+duree, le retard va de –duree/2 à +duree/2. Voir les fichiers d'exemple </span>RTL <span class="rvts13">et </span>phase</li>
+ <ul style="text-indent: 0px; padding: 0; margin: 0 0 0 48px; list-style-position: outside; list-style-type: circle;">
+  <li class="rvps6 noindent"><span class="rvts13">ATTENTION : pour ces fonctions, on utilise une FFT, si vous voulez avoir des résultats qui aient un sens ne pas oublier les conditions d'utilisation de la FFT. Souvenez-vous en particulier qu'une FFT suppose implicitement que le signal est périodique de période la durée d'acquisition : en cas de résultat bizarre, essayer de vous représenter votre fonction périodisée. On peut définir la période du signal et le fenêtrage en ouvrant la </span><a class="rvts20" href="fenetrefourier.htm">fenêtre Fourier</a><span class="rvts13">, modifier les paramètres de FFT.</span></li>
+ </ul>
+</ul>
+
+	</div>
+	
+	
+		<div id="topic_footer">
+
+			<div id="topic_footer_content">
+				Copyright &copy; 2024, Evariste
+			</div>
+		</div>
+	
+
+	<div id="custom_footer"></div>
+
+	
+	
+
+	
+</body>
+	
+</html>
+

@@ -1,0 +1,307 @@
+﻿<!DOCTYPE html>
+
+<html>
+	
+<head>
+	<title>Arduino/micro:bit</title>
+	<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+	<meta http-equiv="X-UA-Compatible" content="IE=edge">
+	<meta name="description" content="Traitement de donn&eacute;es exp&eacute;rimentales" />
+    <meta name="generator" content="HelpNDoc Standard Edition 10.7.0.400" />
+	
+	
+	
+	<link type="text/css" rel="stylesheet" media="all" href="css/reset.css" />
+	<link type="text/css" rel="stylesheet" media="all" href="css/base.css" />
+	<link type="text/css" rel="stylesheet" media="all" href="css/hnd.css" />
+	<!--[if lte IE 8]>
+		<link type="text/css" rel="stylesheet" media="all" href="css/ielte8.css" />
+	<![endif]-->
+
+	<style type="text/css">
+		#topic_header
+		{
+			background-color: #EFEFEF;
+		}
+	</style>
+
+	
+
+	
+	
+	
+</head>
+
+<body>
+
+
+
+	
+		<div id="topic_header">
+			<div id="topic_header_content">
+				<h1>Arduino/micro:bit</h1>
+				
+				
+				<div id="topic_breadcrumb">
+					<a href="acquisition.htm">Acquisition</a> &rsaquo;&rsaquo; 
+				</div>
+				
+			</div>
+			
+			<div id="topic_header_nav">
+				
+				
+				<a href="acquisition.htm"><img src="img/arrow_up.png" alt="Parent"/></a>
+				
+				
+				
+				<a href="interferences.htm"><img src="img/arrow_left.png" alt="Previous"/></a>
+				
+				
+				
+				<a href="remerciements.htm"><img src="img/arrow_right.png" alt="Next"/></a>
+				
+				
+			</div>
+			
+			<div class="clear"></div>
+		</div>
+	
+	
+	<div id="topic_content">
+		
+<h1 class="rvps27"><span class="rvts0"><span class="rvts78">Il y a deux modules d'acquisition à partir d'Arduino/Micro:bit :</span></span></h1>
+<ul style="text-indent: 0px; padding: 0; margin: 0 0 0 24px; list-style-position: outside; list-style-type: disc;">
+ <li class="rvps27 noindent"><span class="rvts0"><span class="rvts78">l'un simple au niveau de l'Arduino, la gestion, en particulier temporelle, se faisant au niveau de Regressi mais prévu pour des phénomènes lents ;&nbsp;</span></span></li>
+ <li class="rvps27 noindent"><span class="rvts0"><span class="rvts78">l'autre permettant d'avoir une fréquence d'échantillonnage plus importante, le prix à payer étant la complication du programme Arduino et la limitation en nombre de points.</span></span></li>
+</ul>
+<h1 class="rvps27"><span class="rvts0"><span class="rvts78"><br/></span></span></h1>
+<p class="rvps2"><span class="rvts85">Les deux modes supposent qu'un "s</span><span class="rvts86">ketch" a été téléchargé dans Arduino. Des exemples de "sketch" sont donnés dans le sous-répertoire Arduino du répertoire de Regressi.exe (programmes/Evariste/Regressi). Vous pouvez les modifier mais en respectant les règles de communication et de format indiquées ci-dessous.&nbsp;</span></p>
+<p class="rvps2"><span class="rvts85"><br/></span></p>
+<h1 class="rvps27"><span class="rvts0"><span class="rvts77">Module Arduino/Micro:bit oscilloscope</span></span></h1>
+<p class="rvps30"><span class="rvts80">Le code est inspiré de Scopino - Scope application By Amit Zohar</span></p>
+<p class="rvps2"><span class="rvts25">Le logiciel s'attend à ce que l'Arduino envoie des lignes de données (par Serial.println pour Arduino), les données étant séparées par des virgules, la première donnée étant le temps en microseconde qui sera placé en abscisse.</span></p>
+<p class="rvps2"><span class="rvts25">Le temps doit être celui de Arduino pour des problèmes de temps de réponse de la voie série.</span></p>
+<p class="rvps2"><span class="rvts25">La vitesse doit être réglée en accord avec Serial.begin(x).</span></p>
+<p class="rvps2"><span class="rvts25">Le bouton Options permet de choisir la voie série. Dans cette boite de dialogue, on indique également le nombre de points d'une acquisition.</span></p>
+<p class="rvps2"><span class="rvts25">Dans cette boite de dialogue, on peut également demander un suréchantillonnage pour compenser les limites d'Arduino, mais bien sûr en respectant les contraintes liées au critère de Shannon.</span></p>
+<p class="rvps2"><span class="rvts25">Le choix du type de synchronisation déclenche l'envoi à Arduino de H0 pour le mode relaxé, H1 pour synchro sur seuil montant, H2 sur seuil descendant.</span></p>
+<p class="rvps2"><span class="rvts25">Attention, pour assurer un contrôle des commandes, celles-ci ont désormais un terminateur Linefeed (alias LF alias #10).</span></p>
+<p class="rvps2"><span class="rvts25">La barre de défilement sur le côté gauche permet de régler le seuil de déclenchement, le déclenchement devant faire dans le sketch Arduino : la modification du seuil envoie à Arduino G+la valeur du seuil (entier positif sur 10 bits).</span></p>
+<p class="rvps2"><span class="rvts25"><br/></span></p>
+<p class="rvps2"><span class="rvts25">Un clic sur acquisition déclenche l'envoi à Arduino de Start.</span></p>
+<p class="rvps2"><span class="rvts25"><br/></span></p>
+<p class="rvps2"><span class="rvts25">On a prévu une fréquence d'échantillonnage maxi de 100 kHz et minimale de 100 Hz. Le paramétrage se fait en envoyant la période d'échantillonnage par Txxx, xxx étant la période en microseconde. &nbsp;</span></p>
+<p class="rvps2"><span class="rvts25">Attention, dans la cas de Arduino Uno, elle est limitée matériellement à 10 kHZ.</span></p>
+<p class="rvps2"><span class="rvts25"><br/></span></p>
+<p class="rvps2"><span class="rvts25">Les valeurs sont sensées être des entiers positifs sur 8, 10 ou 12 bits (case à cocher Due ou Zero dans les options), ceci permettant d'avoir une vitesse suffisante.</span></p>
+<p class="rvps2"><span class="rvts25">Le cas 8 bits est prévu pour des acquisitions rapides (&gt;10 kHz) à base d'Arduino Uno : voir le </span><a class="rvts79" href="http://www.f-legrand.fr/scidoc/docimg/sciphys/arduino/adcrapide/adcrapide.html">site de Frédéric Legrand</a><span class="rvts25">&nbsp;</span></p>
+<p class="rvps2"><span class="rvts25">La conversion se faisant par une formule à indiquer dans la boite de dialogue de configuration, la valeur entière étant noté V. Par exemple, une conversion en tension 0..5 &nbsp;V en mode 10 bits s'écrira V/1024*5 &nbsp;&nbsp;</span></p>
+<p class="rvps2"><span class="rvts25"><br/></span></p>
+<p class="rvps2"><span class="rvts25">Un clic sur </span><img alt="" style="width : 40px; height : 40px; padding : 1px;" src="lib/GrReg.png"><span class="rvts25"> Traitements envoie les données à Regressi.</span></p>
+<p class="rvps2"><span class="rvts25"><br/></span></p>
+<p class="rvps2"><span class="rvts25">Vous trouverez dans le sous-répertoire Arduino (resp. microbit) de Regressi trois exemples de logiciel pour Uno, Curie 101, (resp. Micro:bit) accessible par des boutons de la boite de dialogue Options.</span></p>
+<p class="rvps2"><span class="rvts23"><br/></span></p>
+<h1 class="rvps27"><span class="rvts0"><span class="rvts77">Module Arduino/micro:bit acquisition temporelle lente</span></span></h1>
+<p class="rvps2"><span class="rvts25">Le logiciel s'attend à ce que Arduino envoie des lignes de données (par Serial.println pour Arduino), les données étant séparées par des virgules.</span></p>
+<p class="rvps2"><span class="rvts25">Pour micro:bit cela peut se faire pour les données intermédiaires par :&nbsp;</span></p>
+<p class="rvps30"><span class="rvts81">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; print(temps, end=</span><span class="rvts82">','</span><span class="rvts81">)</span></p>
+<p class="rvps30"><span class="rvts81">et pour la donnée finale qui impose le changement de ligne (LineFeed, "/n") par :</span></p>
+<p class="rvps30"><span class="rvts81">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; print(tension)</span></p>
+<p class="rvps30"><span class="rvts81"><br/></span></p>
+<p class="rvps2"><span class="rvts25">Un clic sur </span><img alt="" style="width : 40px; height : 40px; padding : 1px;" src="lib/GrReg.png"><span class="rvts25"> Traitements envoie les données à Regressi.</span></p>
+<p class="rvps2"><span class="rvts25"><br/></span></p>
+<p class="rvps2"><span class="rvts25">La vitesse de la voie série doit être réglé en accord avec Serial.begin(x) et 115200 pour Micro:bit. Si vous voyez apparaître des caractères cabalistiques, pensez à vérifier l'accord entre les deux vitesses.</span></p>
+<p class="rvps2"><span class="rvts25"><br/></span></p>
+<p class="rvps2"><span class="rvts25">Le temps est soit géré par Regressi soit par Arduino/Micro:bit (à indiquer par la case à cocher correspondante, dans ce cas la première donnée sera le temps en seconde). L'abscisse est le temps.</span></p>
+<p class="rvps2"><span class="rvts25">Le nombre de points maximal est de 8192.&nbsp;</span></p>
+<p class="rvps2"><span class="rvts25">Le bouton </span><img alt="" style="width : 40px; height : 40px; padding : 1px;" src="lib/Tools.gif"><span class="rvts25"> Options permet de choisir la voie série et d'indiquer éventuellement une commande à envoyer à Arduino au démarrage qui peut servir à une action (ouvrir un électroaimant pour une chute libre, démarrer l'envoi des données ...), idem à l'arrêt (pour, par exemple, stopper un chauffage mis en route au démarrage). En plus de ces deux commandes, il y a trois boutons définis par l'utilisateur : un clic sur un bouton envoie la commande définie par l'utilisateur, cela peut servir à un réglage de zéro (potentiomètre de suivi d'un pendule par exemple), un étalonnage.&nbsp;</span></p>
+<p class="rvps2"><span class="rvts25">L'acquisition étant a priori plus lente et avec moins de points que dans le module oscilloscope, on s'attend à avoir des données "physiques" en volt par exemple. &nbsp;</span></p>
+<p class="rvps2"><span class="rvts25">Il y a trois modes de fonctionnement : déclenché, relaxé, en rouleau (Roll). L'acquisition s'arrête lorsqu'on atteint la durée indiquée ou lorsqu'on clique sur le bouton "Stop".</span></p>
+<p class="rvps2"><span class="rvts25"><br/></span></p>
+<ul style="text-indent: 0px; padding: 0; margin: 0 0 0 24px; list-style-position: outside; list-style-type: disc;">
+ <ul style="text-indent: 0px; padding: 0; margin: 0 0 0 48px; list-style-position: outside; list-style-type: circle;">
+  <li class="rvps8 noindent"><span class="rvts84">Exemple de code Arduino :</span></li>
+ </ul>
+</ul>
+<p class="rvps2"><span class="rvts25"><br/></span></p>
+<p class="rvps2"><span class="rvts25">Serial.print(millis()/1000.0,3); // 3 : précision ms</span></p>
+<p class="rvps2"><span class="rvts25">Serial.print(",");</span></p>
+<p class="rvps2"><span class="rvts25">Serial.print(data1);</span></p>
+<p class="rvps2"><span class="rvts25">Serial.print(",");</span></p>
+<p class="rvps2"><span class="rvts25">Serial.println(data2);</span></p>
+<p class="rvps2"><span class="rvts25"><br/></span></p>
+<ul style="text-indent: 0px; padding: 0; margin: 0 0 0 24px; list-style-position: outside; list-style-type: disc;">
+ <ul style="text-indent: 0px; padding: 0; margin: 0 0 0 48px; list-style-position: outside; list-style-type: circle;">
+  <li class="rvps8 noindent"><span class="rvts84">Exemple de procédure micro:bit :</span></li>
+ </ul>
+</ul>
+<p class="rvps2"><span class="rvts25"><br/></span></p>
+<p class="rvps2"><span class="rvts25">def mesure():</span></p>
+<p class="rvps2"><span class="rvts25">&nbsp; &nbsp; z = pin0.read_analog()</span></p>
+<p class="rvps2"><span class="rvts25">&nbsp; &nbsp; tension0 = z*3.3/1024</span></p>
+<p class="rvps2"><span class="rvts25">&nbsp; &nbsp; print(tension0, end=',')</span></p>
+<p class="rvps2"><span class="rvts25">&nbsp; &nbsp; z = pin1.read_analog()</span></p>
+<p class="rvps2"><span class="rvts25">&nbsp; &nbsp; tension1 = z*3.3/1024</span></p>
+<p class="rvps2"><span class="rvts25">&nbsp; &nbsp; print(tension1, end=',')</span></p>
+<p class="rvps2"><span class="rvts25">&nbsp; &nbsp; print(temperature())</span></p>
+<p class="rvps2"><span class="rvts25"><br/></span></p>
+<ul style="text-indent: 0px; padding: 0; margin: 0 0 0 24px; list-style-position: outside; list-style-type: disc;">
+ <ul style="text-indent: 0px; padding: 0; margin: 0 0 0 48px; list-style-position: outside; list-style-type: circle;">
+  <li class="rvps8 noindent"><span class="rvts84">Exemples complets&nbsp;</span></li>
+ </ul>
+</ul>
+<p class="rvps2"><span class="rvts25">Vous trouverez dans le sous-répertoire Arduino (resp. microbit) de Regressi des exemples de logiciel Arduino (resp. Micro:bit), accessibles par des boutons Arduino de la boite de dialogue Options qui vont lancer l'IDE Arduino :</span></p>
+<p class="rvps2"><span class="rvts25">simpleTemps : programme d'acquisition temporelle</span></p>
+<p class="rvps2"><span class="rvts25">tempsArduino : temps géré par Arduino avec Start/Stop</span></p>
+<p class="rvps2"><span class="rvts25"><br/></span></p>
+<h1 class="rvps27"><span class="rvts0"><span class="rvts77">Module Arduino/Micro:bit Temporel lent</span></span></h1>
+<p class="rvps2"><span class="rvts25">La même chose, mais plus contraignant côté Arduino, ce qui rend l'interface côté ordinateur plus simple.</span></p>
+<p class="rvps2"><span class="rvts25">Pour avoir une donnée, l'ordinateur envoie le caractère ? à Arduino et s'attend e n retour à une ligne avec un retour chariot,</span><span class="rvts87"> </span><span class="rvts25">les données étant séparées par des virgules.</span><span class="rvts87"> </span><span class="rvts25">L'acquisition étant lente, on s'attend à avoir des données "physiques" en volt par exemple. &nbsp;</span></p>
+<p class="rvps2"><span class="rvts25">Le temps est géré par Regressi ou Arduino. L'abscisse est le temps. Le nombre de points maximal est de 8192.&nbsp;</span></p>
+<p class="rvps2"><span class="rvts25">L'acquisition s'arrête lorsqu'on atteint la durée indiquée ou lorsqu'on clique sur le bouton "Stop".</span></p>
+<p class="rvps2"><span class="rvts87"><br/></span></p>
+<p class="rvps2"><span class="rvts87">void getCommand()</span></p>
+<p class="rvps2"><span class="rvts87">{</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; int c;</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; char rec;</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; c = Serial.read();</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; if (c != -1) {</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; &nbsp; rec =(char) c;&nbsp;</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; &nbsp; if (rec=='?') {&nbsp;</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; &nbsp; &nbsp; &nbsp; lecture();</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; &nbsp; }</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; }</span></p>
+<p class="rvps2"><span class="rvts87">}</span></p>
+<p class="rvps2"><span class="rvts87"><br/></span></p>
+<p class="rvps2"><span class="rvts87">void lecture()</span></p>
+<p class="rvps2"><span class="rvts87">{</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; word tensionInt,temperatureInt;</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; float tension, temperature;</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; tensionInt = analogRead(0);&nbsp;</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; tension = tensionInt*5.0/1024;</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; temperatureInt = analogRead(1); // LM35 sur A1</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; temperature = temperatureInt*5.0/1024*100; // 10 mV/°C</span></p>
+<p class="rvps2"><span class="rvts87"><br/></span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; // Envoie les données</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; // acquisition basse vitesse, on a le temps d'utiliser des flottants</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; Serial.print(tension,2);</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; Serial.print(',');</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; Serial.print(temperature,1);</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; Serial.println(); // Carriage return</span></p>
+<p class="rvps2"><span class="rvts87">}</span></p>
+<p class="rvps2"><span class="rvts87"><br/></span></p>
+<p class="rvps2"><span class="rvts87">void loop() {</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; &nbsp;if (Serial.available() &gt; 0) {</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; &nbsp; &nbsp; getCommand(); // On lit les commandes</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; }</span></p>
+<p class="rvps2"><span class="rvts87">}</span></p>
+<ul style="text-indent: 0px; padding: 0; margin: 0 0 0 24px; list-style-position: outside; list-style-type: disc;">
+ <ul style="text-indent: 0px; padding: 0; margin: 0 0 0 48px; list-style-position: outside; list-style-type: circle;">
+  <li class="rvps8 noindent"><span class="rvts84">Exemples complets&nbsp;</span></li>
+ </ul>
+</ul>
+<p class="rvps2"><span class="rvts25">Vous trouverez dans le sous-répertoire Arduino (resp. microbit) de Regressi des exemples de logiciel Arduino (resp. Micro:bit), accessibles par des boutons Arduino de la boite de dialogue Options qui vont lancer l'IDE Arduino :</span></p>
+<p class="rvps2"><span class="rvts25">simplePoint : programme d'acquisition point par point &nbsp;</span></p>
+<p class="rvps2"><span class="rvts25"><br/></span></p>
+<h1 class="rvps27"><span class="rvts0"><span class="rvts77">Module Arduino/Micro:bit Point par point</span></span></h1>
+<p class="rvps2"><span class="rvts25">Pour avoir une donnée, l'ordinateur envoie le caractère ? à Arduino et s'attend en retour à une ligne avec un retour chariot,</span><span class="rvts87"> </span><span class="rvts25">les données étant séparées par des virgules.</span><span class="rvts87"> </span><span class="rvts25">L'acquisition étant lente, on s'attend à avoir des données "physiques" en volt par exemple. &nbsp;</span></p>
+<p class="rvps2"><span class="rvts87"><br/></span></p>
+<ul style="text-indent: 0px; padding: 0; margin: 0 0 0 24px; list-style-position: outside; list-style-type: disc;">
+ <ul style="text-indent: 0px; padding: 0; margin: 0 0 0 48px; list-style-position: outside; list-style-type: circle;">
+  <li class="rvps31 noindent"><span class="rvts83">Mode point par point</span></li>
+ </ul>
+</ul>
+<p class="rvps2"><span class="rvts25">La première donnée est supposée être l'abscisse. Un clic sur le bouton Acquisition</span><img alt="" style="width : 40px; height : 40px; padding : 1px;" src="lib/wavRecord.png"><span class="rvts25"> envoie le ? et acquiert le point courant.</span></p>
+<p class="rvps2"><span class="rvts25"><br/></span></p>
+<ul style="text-indent: 0px; padding: 0; margin: 0 0 0 24px; list-style-position: outside; list-style-type: disc;">
+ <ul style="text-indent: 0px; padding: 0; margin: 0 0 0 48px; list-style-position: outside; list-style-type: circle;">
+  <li class="rvps8 noindent"><span class="rvts84">Mode clavier</span></li>
+ </ul>
+</ul>
+<p class="rvps2"><span class="rvts25">On peut entrer des données au clavier par l'intermédiaire d'une zone d'édition. La valeur de cette zone sera prise en compte lors de l'enregistrement du point et remplacera l'index. L'option à cocher est "Entrée clavier".</span></p>
+<p class="rvps2"><span class="rvts87"><br/></span></p>
+<p class="rvps2"><span class="rvts87">void getCommand()</span></p>
+<p class="rvps2"><span class="rvts87">{</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; int c;</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; char rec;</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; c = Serial.read();</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; if (c != -1) {</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; &nbsp; rec =(char) c;&nbsp;</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; &nbsp; if (rec=='?') {&nbsp;</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; &nbsp; &nbsp; &nbsp; lecture();</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; &nbsp; }</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; }</span></p>
+<p class="rvps2"><span class="rvts87">}</span></p>
+<p class="rvps2"><span class="rvts87"><br/></span></p>
+<p class="rvps2"><span class="rvts87">void lecture()</span></p>
+<p class="rvps2"><span class="rvts87">{</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; word tensionInt,temperatureInt;</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; float tension, temperature;</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; tensionInt = analogRead(0);&nbsp;</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; tension = tensionInt*5.0/1024;</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; temperatureInt = analogRead(1); // LM35 sur A1</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; temperature = temperatureInt*5.0/1024*100; // 10 mV/°C</span></p>
+<p class="rvps2"><span class="rvts87"><br/></span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; // Envoie les données</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; // acquisition basse vitesse, on a le temps d'utiliser des flottants</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; Serial.print(tension,2);</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; Serial.print(',');</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; Serial.print(temperature,1);</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; Serial.println(); // Carriage return</span></p>
+<p class="rvps2"><span class="rvts87">}</span></p>
+<p class="rvps2"><span class="rvts87"><br/></span></p>
+<p class="rvps2"><span class="rvts87">void loop() {</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; &nbsp;if (Serial.available() &gt; 0) {</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; &nbsp; &nbsp; getCommand(); // On lit les commandes</span></p>
+<p class="rvps2"><span class="rvts87">&nbsp; }</span></p>
+<p class="rvps2"><span class="rvts87">}</span></p>
+<ul style="text-indent: 0px; padding: 0; margin: 0 0 0 24px; list-style-position: outside; list-style-type: disc;">
+ <ul style="text-indent: 0px; padding: 0; margin: 0 0 0 48px; list-style-position: outside; list-style-type: circle;">
+  <li class="rvps8 noindent"><span class="rvts84">Exemples complets&nbsp;</span></li>
+ </ul>
+</ul>
+<p class="rvps2"><span class="rvts25">Vous trouverez dans le sous-répertoire Arduino (resp. microbit) de Regressi des exemples de logiciel Arduino (resp. Micro:bit), accessibles par des boutons Arduino de la boite de dialogue Options qui vont lancer l'IDE Arduino :</span></p>
+<p class="rvps2"><span class="rvts25">simplePoint : programme d'acquisition point par point &nbsp;</span></p>
+<p class="rvps2"><span class="rvts25"><br/></span></p>
+<p class="rvps2"><span class="rvts23"><br/></span></p>
+<h1 class="rvps27"><span class="rvts0"><span class="rvts77">Module Arduino Wifi (Wifi-Direct ; access point)&nbsp;</span></span></h1>
+<h1 class="rvps27"><span class="rvts0"><span class="rvts77"><br/></span></span></h1>
+<p class="rvps2"><span class="rvts25">Arduino est connecté directement au PC en Wifi. On doit pouvoir se connecter sans demander l'avis à l'administrateur, sauf s'il a bloqué le Wifi des PC.&nbsp;</span></p>
+<p class="rvps2"><span class="rvts25">Le logiciel s'attend à ce que Arduino envoie une ligne de données en réponse à une demande du PC, les données étant séparées par des virgules.</span></p>
+<p class="rvps2"><span class="rvts25">En mode point par point, la première donnée est supposée être l'abscisse.</span></p>
+<p class="rvps2"><span class="rvts25">En mode temporel, le temps est géré par Regressi. L'abscisse est le temps. Le nombre de points maximal est de 8192.&nbsp;</span></p>
+<p class="rvps2"><span class="rvts25">Le bouton Options permet d'indiquer l'adresse d'Arduino (192.168.4.1) sur le réseau et le port utilisé (80).&nbsp;</span></p>
+<p class="rvps2"><span class="rvts25">On peut également définir trois commandes à envoyer à Arduino en réponse &nbsp;à un clic sur un bouton de la fenêtre principal (on peut envisager une remise à zéro, un étalonnage ...).&nbsp;</span></p>
+<p class="rvps2"><span class="rvts25"><br/></span></p>
+<p class="rvps2"><span class="rvts25">L'acquisition étant lente (fréquence d'échantillonnage maxi de 10 Hz), on s'attend à avoir des données "physiques" en volt par exemple. &nbsp;</span></p>
+<p class="rvps2"><span class="rvts25">L'acquisition s'arrête lorsqu'on atteint la durée indiquée.</span></p>
+<p class="rvps2"><span class="rvts25">En mode point par point, le logiciel demande en continu des données à Arduino (ces données s'affichent en bas de la fenêtre), l'acquisition d'un point se faisant par clic sur le bouton correspondant.</span></p>
+<p class="rvps2"><span class="rvts25"><br/></span></p>
+<p class="rvps2"><span class="rvts25">Exemple de code Arduino : voir PointWifiDirect dans le sous-répertoire Arduino de Regressi, accessible par un bouton de la boite de dialogue Options.</span></p>
+<p class="rvps2"><span class="rvts23"><br/></span></p>
+<p class="rvps2"><span class="rvts23"><br/></span></p>
+<h1 class="rvps27"><span class="rvts0"><span class="rvts76"><br/></span></span></h1>
+<p class="rvps2"><span class="rvts23"><br/></span></p>
+
+	</div>
+	
+	
+		<div id="topic_footer">
+
+			<div id="topic_footer_content">
+				Copyright &copy; 2024, Evariste
+			</div>
+		</div>
+	
+
+	<div id="custom_footer"></div>
+
+	
+	
+
+	
+</body>
+	
+</html>
+

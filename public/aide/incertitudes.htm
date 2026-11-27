@@ -1,0 +1,134 @@
+﻿<!DOCTYPE html>
+
+<html>
+	
+<head>
+	<title>Incertitudes</title>
+	<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+	<meta http-equiv="X-UA-Compatible" content="IE=edge">
+	<meta name="description" content="Traitement de donn&eacute;es exp&eacute;rimentales" />
+    <meta name="generator" content="HelpNDoc Standard Edition 10.7.0.400" />
+	
+	
+	
+	<link type="text/css" rel="stylesheet" media="all" href="css/reset.css" />
+	<link type="text/css" rel="stylesheet" media="all" href="css/base.css" />
+	<link type="text/css" rel="stylesheet" media="all" href="css/hnd.css" />
+	<!--[if lte IE 8]>
+		<link type="text/css" rel="stylesheet" media="all" href="css/ielte8.css" />
+	<![endif]-->
+
+	<style type="text/css">
+		#topic_header
+		{
+			background-color: #EFEFEF;
+		}
+	</style>
+
+	
+
+	
+	
+	
+</head>
+
+<body>
+
+
+
+	
+		<div id="topic_header">
+			<div id="topic_header_content">
+				<h1>Incertitudes</h1>
+				
+				
+				<div id="topic_breadcrumb">
+					<a href="calculs.htm">Calculs</a> &rsaquo;&rsaquo; 
+				</div>
+				
+			</div>
+			
+			<div id="topic_header_nav">
+				
+				
+				<a href="calculs.htm"><img src="img/arrow_up.png" alt="Parent"/></a>
+				
+				
+				
+				<a href="methodedeulersimulation.htm"><img src="img/arrow_left.png" alt="Previous"/></a>
+				
+				
+				
+				<a href="indexation.htm"><img src="img/arrow_right.png" alt="Next"/></a>
+				
+				
+			</div>
+			
+			<div class="clear"></div>
+		</div>
+	
+	
+	<div id="topic_content">
+		
+<p class="rvps2"><span class="rvts22">Les incertitudes définies pour les grandeurs expérimentales devraient être des incertitudes-type de manière à ce que la loi de propagation (par addition des variances) puisse s'appliquer, que l'on puisse utiliser le chi2 et que le tracé des ellipses soit correct.</span></p>
+<p class="rvps2"><span class="rvts22"><br/></span></p>
+<p class="rvps2"><span class="rvts22">u(x) renvoie l'incertitude de la grandeur x.</span></p>
+<p class="rvps2"><span class="rvts22"><br/></span></p>
+<p class="rvps2"><span class="rvts22">Expression de l'incertitude type</span></p>
+<p class="rvps2"><span class="rvts22"><br/></span></p>
+<ul style="text-indent: 0px; padding: 0; margin: 0 0 0 24px; list-style-position: outside; list-style-type: disc;">
+ <li class="rvps2 noindent"><span class="rvts22">Pour une mesure avec des graduations de longueur pas, l'incertitude-type est : pas/sqrt(12)</span></li>
+ <li class="rvps2 noindent"><span class="rvts22">Pour un instrument avec une erreur de justesse maximale donnée : erreur/sqrt(3)</span></li>
+ <li class="rvps2 noindent"><span class="rvts22">Pour un appareil de précision p, l'incertitude-type est p/sqrt(3)</span></li>
+ <li class="rvps2 noindent"><span class="rvts22">Pour un appareil type voltmètre avec une précision de (pc % de lecture + N . chiffre le moins significatif), &nbsp;l'incertitude sur x est donnée par (x*pc+N*ms)/sqrt(3) &nbsp;avec ms valeur correspondant à l'unité du dernier chiffre. &nbsp;On suppose que le constructeur donne un intervalle de distribution rectangulaire, ce qui n'est pas garanti et n'est indiqué nulle part.</span></li>
+</ul>
+<p class="rvps2"><span class="rvts22"><br/></span></p>
+<p class="rvps2"><span class="rvts22">La propagation des incertitudes (incertitudes composées) se fait par addition des variances pondérées par les dérivées. On calcule formellement les dérivées, puis on fait le calcul numérique point par point.</span></p>
+<p class="rvps2"><span class="rvts22"><br/></span></p>
+<p class="rvps2"><span class="rvts22">Exemple 1 : U=R*I, u(U)</span><span class="rvts24">2</span><span class="rvts22">/U</span><span class="rvts24">2</span><span class="rvts22">=u(R)</span><span class="rvts24">2</span><span class="rvts22">/R</span><span class="rvts24">2</span><span class="rvts22">+u(I)</span><span class="rvts24">2</span><span class="rvts22">/I</span><span class="rvts24">2</span></p>
+<p class="rvps2"><span class="rvts22">Exemple 2 : V=V1+V2, u(V)</span><span class="rvts24">2</span><span class="rvts22">=u(V1)</span><span class="rvts24">2</span><span class="rvts22">+u(V2)</span><span class="rvts24">2</span></p>
+<p class="rvps2"><span class="rvts22"><br/></span></p>
+<p class="rvps2"><span class="rvts22">L'incertitude sur les paramètres peut-être affectée (voir les </span><a class="rvts27" href="optionsdemodelisation.htm">options de modélisation</a><span class="rvts22">) d'un coefficient d'élargissement de Student correspondant à un niveau de confiance de 95%.&nbsp;</span></p>
+<p class="rvps2"><span class="rvts22"><br/></span></p>
+<p class="rvps2"><span class="rvts22">Le test du </span><span class="rvts26">χ</span><span class="rvts22">² &nbsp;(chi2) affiche un </span><span class="rvts26">χ</span><span class="rvts22">² &nbsp;réduit qui devrait être proche de 1, si le modèle est correct et si les incertitudes données pour les grandeurs sont des incertitudes-type.</span></p>
+<p class="rvps2"><span class="rvts22"><br/></span></p>
+<p class="rvps2"><span class="rvts22">Le test du </span><span class="rvts26">χ</span><span class="rvts22">² &nbsp;s'active en cliquant sur le bouton "Options" de la modélisation et en cochant l'élément adéquat.</span></p>
+<p class="rvps2"><span class="rvts22"><br/></span></p>
+<p class="rvps2"><span class="rvts22">L'affichage des ellipses d'incertitude suppose qu'il n'y a pas corrélation entre les deux grandeurs.</span></p>
+<p class="rvps2"><span class="rvts22">Si on a entré des incertitudes-type&nbsp;</span></p>
+<ul style="text-indent: 0px; padding: 0; margin: 0 0 0 24px; list-style-position: outside; list-style-type: disc;">
+ <li class="rvps2 noindent"><span class="rvts22">avec une loi normale, une ellipse de demi-axe u correspondra à un intervalle de confiance de 68%, 2u de 95% et 3u de 99,7%.</span></li>
+ <li class="rvps2 noindent"><span class="rvts22">pour une loi rectangulaire u correspondra à 58%, 2u à 106% (sic) et 3u à 173% (resic)</span></li>
+</ul>
+<p class="rvps2"><span class="rvts22"><br/></span></p>
+<p class="rvps2"><span class="rvts22">Pour des détails, voir le fichier dans le répertoire de Regressi : Regressi-incertitudes.pdf, accessible par le menu Aide/Doc. incertitudes</span></p>
+<p class="rvps2"><span class="rvts25"><br/></span></p>
+<p class="rvps2"><span class="rvts25"><br/></span></p>
+<p class="rvps2"><span class="rvts25"><br/></span></p>
+<p class="rvps2"><span class="rvts25"><br/></span></p>
+<p class="rvps2"><span class="rvts22"><br/></span></p>
+<p class="rvps2"><span class="rvts23"><br/></span></p>
+<p class="rvps2"><span class="rvts23"><br/></span></p>
+<p class="rvps2"><span class="rvts23"><br/></span></p>
+
+	</div>
+	
+	
+		<div id="topic_footer">
+
+			<div id="topic_footer_content">
+				Copyright &copy; 2024, Evariste
+			</div>
+		</div>
+	
+
+	<div id="custom_footer"></div>
+
+	
+	
+
+	
+</body>
+	
+</html>
+

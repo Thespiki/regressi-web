@@ -176,3 +176,6 @@ textarea.memo { flex: 1; border: none; resize: none; font-family: 'Segoe UI', sy
 .mosaique.horiz .separation { cursor: row-resize; }
 .acquisitions { display: flex; flex-direction: column; gap: 6px; }
 @media print { .mosaique { position: static; display: block; } .separation, .titre-tuile { display: none; } }
+
+.bouton-lien { display: inline-block; padding: 3px 10px; border: 1px solid #888; border-radius: 3px; background: #f4f4f4; color: #000; text-decoration: none; font-size: 13px; }
+.bouton-lien:hover { background: #e6e6e6; }

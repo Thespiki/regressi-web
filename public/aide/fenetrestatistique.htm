@@ -1,0 +1,116 @@
+﻿<!DOCTYPE html>
+
+<html>
+	
+<head>
+	<title>Fen&ecirc;tre statistique</title>
+	<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+	<meta http-equiv="X-UA-Compatible" content="IE=edge">
+	<meta name="description" content="Traitement de donn&eacute;es exp&eacute;rimentales" />
+    <meta name="generator" content="HelpNDoc Standard Edition 10.7.0.400" />
+	
+	
+	
+	<link type="text/css" rel="stylesheet" media="all" href="css/reset.css" />
+	<link type="text/css" rel="stylesheet" media="all" href="css/base.css" />
+	<link type="text/css" rel="stylesheet" media="all" href="css/hnd.css" />
+	<!--[if lte IE 8]>
+		<link type="text/css" rel="stylesheet" media="all" href="css/ielte8.css" />
+	<![endif]-->
+
+	<style type="text/css">
+		#topic_header
+		{
+			background-color: #EFEFEF;
+		}
+	</style>
+
+	
+
+	
+	
+	
+</head>
+
+<body>
+
+
+
+	
+		<div id="topic_header">
+			<div id="topic_header_content">
+				<h1>Fen&ecirc;tre statistique</h1>
+				
+				
+				<div id="topic_breadcrumb">
+					<a href="statistiques.htm">Statistiques</a> &rsaquo;&rsaquo; 
+				</div>
+				
+			</div>
+			
+			<div id="topic_header_nav">
+				
+				
+				<a href="statistiques.htm"><img src="img/arrow_up.png" alt="Parent"/></a>
+				
+				
+				
+				<a href="optionsstatistique.htm"><img src="img/arrow_left.png" alt="Previous"/></a>
+				
+				
+				
+				<a href="graphique.htm"><img src="img/arrow_right.png" alt="Next"/></a>
+				
+				
+			</div>
+			
+			<div class="clear"></div>
+		</div>
+	
+	
+	<div id="topic_content">
+		
+<p class="rvps5"><a name="FENETRESTAT"></a><span class="rvts13">On peut supprimer des points localement à la fenêtre statistique en sélectionnant ceux-ci par glisser déplacer puis en appuyant sur Suppr ou en sélectionnant supprimer dans le menu local (clic droit). On peut aussi utiliser la gomme (sélection d'un rectangle contenant ceux-ci par glisser déplacer).</span></p>
+<p class="rvps5"><span class="rvts13">Le menu local (clic droit) et les boutons permettent :</span></p>
+<p class="rvps5"><img alt="" style="width : 40px; height : 40px; vertical-align: bottom;" src="lib/Moyenne.gif"><span class="rvts13"> (menu caractéristiques) : affiche un tableau récapitulatif des différentes caractéristiques de la distribution. En particulier CV est le Coefficient de Variation : écart type divisé par la moyenne arithmétique exprimé en pour cent. C'est donc une dispersion relative. IC est l'abréviation de Intervalle de Confiance. ICm est l'intervalle de confiance </span><span class="rvts43">sur la moyenne</span><span class="rvts13">.</span></p>
+<p class="rvps5"><img alt="" style="width : 40px; height : 40px; vertical-align: bottom;" src="lib/grapheStat.gif"><span class="rvts13"> </span><a class="rvts17" href="optionsstatistique.htm">Options statistique</a><span class="rvts13"> : choix de la grandeur d'étude et des paramètres de représentation. On peut choisir d'afficher ou non&nbsp;:</span></p>
+<ul style="text-indent: 0px; padding: 0; margin: 0 0 0 0px; list-style-position: inside; list-style-type: disc;">
+ <li class="rvps11 noindent"><span class="rvts13"> la distribution (ligne joignant la moyenne des classes</span></li>
+ <li class="rvps11 noindent"><span class="rvts13"> les intervalles ± 2 ou ± 3 écart types, les intervalles de Student (µ 95 % et µ 99 %)</span></li>
+ <li class="rvps11 noindent"><span class="rvts13"> la gaussienne équivalente</span></li>
+ <li class="rvps11 noindent"><span class="rvts13"> la position de la moyenne et de la médiane.</span></li>
+</ul>
+<p class="rvps5"><span class="rvts13">On peut choisir les classes :</span></p>
+<ul style="text-indent: 0px; padding: 0; margin: 0 0 0 0px; list-style-position: inside; list-style-type: disc;">
+ <li class="rvps11 noindent"><span class="rvts13"> automatique : dans ce cas l'amplitude d'une classe est la moitié de l'écart type</span></li>
+ <li class="rvps11 noindent"><span class="rvts13"> amplitude imposée : on donne l'amplitude d'une classe et la borne inférieure de la première classe</span></li>
+ <li class="rvps11 noindent"><span class="rvts13"> nombre imposé : on donne le nombre de classe, l'amplitude est l'étendue divisée par le nombre de classes</span></li>
+ <li class="rvps11 noindent"><span class="rvts13"> effectif donné : on indique le nom de la grandeur qui donne l'effectif des classes</span></li>
+</ul>
+<p class="rvps5"><img alt="" style="width : 40px; height : 40px; vertical-align: bottom;" src="lib/GrapheClip.gif"><span class="rvts13"> copie le graphe dans le presse-papiers pour récupération dans un traitement de texte.</span></p>
+<p class="rvps5"><img alt="" style="width : 40px; height : 40px; vertical-align: bottom;" src="lib/TextClip.gif"><span class="rvts13"> copie le tableau dans le presse-papiers pour récupération dans un traitement de texte.</span></p>
+<p class="rvps5"><img alt="" style="width : 40px; height : 38px; vertical-align: bottom;" src="lib/Print.gif"><span class="rvts13"> imprime le graphe et les tableaux.</span></p>
+<p class="rvps5"><img alt="" style="width : 40px; height : 40px; vertical-align: bottom;" src="lib/Efface.gif"><span class="rvts13"> permet de supprimer des points (sélection d'un rectangle contenant ceux-ci par glisser déplacer). Cette suppression ne joue que localement et n'a pas d'effet sur les données. Pour maintenir cette indépendance, il n'y a pas de mise à jour systématique de la fenêtre statistique lors d'une modification des données, sauf lors d'un ajout de données. Si vous voulez forcer une mise à jour, sélectionner la boite de dialogue options puis cliquer sur OK.</span></p>
+<p class="rvps5"><span class="rvts13">Cible&nbsp;: elle représente la valeur que devrait avoir la moyenne (notion utilisée par les biologistes). L'inexactitude absolue est l'écart Moyenne-Cible&nbsp;; l'inexactitude relative la valeur absolue de cet écart divisée par la valeur de la cible.</span></p>
+
+	</div>
+	
+	
+		<div id="topic_footer">
+
+			<div id="topic_footer_content">
+				Copyright &copy; 2024, Evariste
+			</div>
+		</div>
+	
+
+	<div id="custom_footer"></div>
+
+	
+	
+
+	
+</body>
+	
+</html>
+

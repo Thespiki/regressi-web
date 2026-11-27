@@ -1,0 +1,139 @@
+﻿<!DOCTYPE html>
+
+<html>
+	
+<head>
+	<title>Fonctions</title>
+	<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+	<meta http-equiv="X-UA-Compatible" content="IE=edge">
+	<meta name="description" content="Traitement de donn&eacute;es exp&eacute;rimentales" />
+    <meta name="generator" content="HelpNDoc Standard Edition 10.7.0.400" />
+	
+	
+	
+	<link type="text/css" rel="stylesheet" media="all" href="css/reset.css" />
+	<link type="text/css" rel="stylesheet" media="all" href="css/base.css" />
+	<link type="text/css" rel="stylesheet" media="all" href="css/hnd.css" />
+	<!--[if lte IE 8]>
+		<link type="text/css" rel="stylesheet" media="all" href="css/ielte8.css" />
+	<![endif]-->
+
+	<style type="text/css">
+		#topic_header
+		{
+			background-color: #EFEFEF;
+		}
+	</style>
+
+	
+
+	
+	
+	
+</head>
+
+<body>
+
+
+
+	
+		<div id="topic_header">
+			<div id="topic_header_content">
+				<h1>Fonctions</h1>
+				
+				
+				<div id="topic_breadcrumb">
+					<a href="calculs.htm">Calculs</a> &rsaquo;&rsaquo; 
+				</div>
+				
+			</div>
+			
+			<div id="topic_header_nav">
+				
+				
+				<a href="calculs.htm"><img src="img/arrow_up.png" alt="Parent"/></a>
+				
+				
+				
+				<a href="fonctionsparticulieres.htm"><img src="img/arrow_left.png" alt="Previous"/></a>
+				
+				
+				
+				<a href="equations.htm"><img src="img/arrow_right.png" alt="Next"/></a>
+				
+				
+			</div>
+			
+			<div class="clear"></div>
+		</div>
+	
+	
+	<div id="topic_content">
+		
+<p class="rvps5"><a name="FONCTIONS"></a><a class="rvts20" href="deriveeetintegrale.htm">Dérivée, intégrale</a></p>
+<p class="rvps5"><a class="rvts20" href="filtres.htm">Filtres</a></p>
+<p class="rvps5"><span class="rvts13">Fonctions </span><a class="rvts20" href="fonctionsparticulieres.htm">particulières</a><span class="rvts13"> : Échelon, Test, Créneau, Aléatoire, Lissage , Surface...</span></p>
+<p class="rvps5"><a class="rvts20" href="equations.htm">Equations</a><span class="rvts13"> : f(x)=0 et différentielles</span></p>
+<p class="rvps5"><span class="rvts13">Fonctions </span><a class="rvts20" href="fonctionsstatistiques.htm">statistiques</a></p>
+<p class="rvps5"><span class="rvts13">Fonctions de gestion de </span><a class="rvts20" href="fonctionsdegestiondesdates.htm">date</a></p>
+<p class="rvps5"><span class="rvts13">Utilisation des </span><a class="rvts20" href="complexes.htm">complexes</a></p>
+<p class="rvps5"><span class="rvts13">Méthode d'</span><a class="rvts20" href="methodedeulersimulation.htm">Euler</a></p>
+<p class="rvps5"><span class="rvts14">Fonctions reconnues :</span></p>
+<ul style="text-indent: 0px; padding: 0; margin: 0 0 0 24px; list-style-position: outside; list-style-type: disc;">
+ <li class="rvps5 noindent"><span class="rvts14">SIN COS TAN EXP ABS SH CH TH</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">DegDec</span><span class="rvts13">(x) convertit des degrés sexagésimaux en degrés décimaux. Cette fonction est désormais obsolète : les calculs se font toujours en décimaux quelque soit le mode d'entrée ou d'affichage des angles.</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">ASIN</span><span class="rvts13">(x) arcsinus à valeur dans - </span><span class="rvts15">π</span><span class="rvts13">/2..+</span><span class="rvts15">π</span><span class="rvts13">/2</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">ACH</span><span class="rvts13">(x) argcosinus hyperbolique</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">ASH</span><span class="rvts13">(x) argsinus hyperbolique</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">ATH</span><span class="rvts13">(x) argsangente hyperpbolique</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">ACOS</span><span class="rvts13">(x) arccosinus à valeur dans 0..</span><span class="rvts15">π</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">ATAN</span><span class="rvts13">(x) arctangente à valeur dans - </span><span class="rvts15">π</span><span class="rvts13">/2..+</span><span class="rvts15">π</span><span class="rvts13">/2 (voir aussi </span><a class="rvts20" href="complexes.htm">Arg</a><span class="rvts13">)&nbsp;; pour une valeur entre - dans -</span><span class="rvts15">π</span><span class="rvts13"> et +</span><span class="rvts15">π</span><span class="rvts13">, utiliser arg(x+j*y)</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">SINC</span><span class="rvts13">(x) sinus cardinal sin(x)/x</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">J1C</span><span class="rvts13">(x) fonction de Bessel d'ordre 1 cardinal (sic) = J1(x)/x. Limité à |x|&lt;15 (au-delà=0).</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">BESSEL</span><span class="rvts13">(n,x) fonction de Bessel d'ordre entier n = Jn(x). Limité à |x|&lt;30 (au-delà=0).</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">SQRT</span><span class="rvts13">(x) racine</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">SQR</span><span class="rvts13">(x) carré</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">SIGN</span><span class="rvts13">(x) signe</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">LN</span><span class="rvts13">(x) népérien</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">LOG</span><span class="rvts13">(x) décimal</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">INT</span><span class="rvts13">(x)partie entière</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">NOT</span><span class="rvts13">(x) renvoie 0 si x est différent de 0 et 1 si x=0</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">MIN</span><span class="rvts13">(exp) ; MAX(exp) ; MOY(exp) (ou </span><span class="rvts14">Mean</span><span class="rvts13">); SOMME(exp) renvoie la valeur minimale, maximale, la moyenne ou la somme de l'expression exp. Pour faire une moyenne de x pondérée par n taper xm=somme(x*n)/somme(n).</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">sommeF</span><span class="rvts13">(exp) ou </span><span class="rvts14">sumF</span><span class="rvts13"> effectue la somme mais dans l'espaces des fréquences donc sur la valeur des "harmoniques", la variable temps (première colonne) n'est bien sûr pas permise, mais vous avez accès à la fréquence (f par défaut). De même </span><span class="rvts14">moyF</span><span class="rvts13">(exp) ou </span><span class="rvts14">meanF</span><span class="rvts13"> pour la moyenne.</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">INT</span><span class="rvts13">(x) partie entière</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">FRAC</span><span class="rvts13">(x) partie fractionnaire</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">FACT</span><span class="rvts13">(x) factorielle</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">GAMMA</span><span class="rvts13">(x) fonction gamme</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">CEIL</span><span class="rvts13">(x) plafond</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">ERF</span><span class="rvts13">(x) fonction d'erreur</span></li>
+</ul>
+<p class="rvps5"><span class="rvts13">Le système reconnaît </span><span class="rvts15">π</span><span class="rvts13"> (Ctrl+P) ou pi ou Pi...</span></p>
+<p class="rvps5"><span class="rvts13">Le nom des fonctions peut être écrit indifféremment en majuscule ou minuscule.</span></p>
+<p class="rvps5"><span class="rvts13">L'exponentiation s'écrit y^x avec x nombre positif ou y^(expression).</span></p>
+<p class="rvps5"><span class="rvts13">Les nombres doivent commencer par un chiffre et utiliser la notation informatique : 1.23E+5.</span></p>
+<p class="rvps5"><span class="rvts13">On peut indexer les variables et les paramètres à l'aide de crochets [ ] :</span></p>
+<p class="rvps5"><span class="rvts13">Pour les </span><span class="rvts14">variables</span><span class="rvts13">, à l'intérieur de [ ], i désigne la ligne courante, la première ligne étant numérotée 0. La désignation de la valeur de la grandeur G d'une autre ligne se fait par G[expression fonction de i], i n'étant interprété ainsi qu'à l'intérieur des crochets. Si l'expression renvoie une valeur non entière, on prend l'entier le plus proche. Lorsque la valeur désigne un numéro de ligne inférieur (resp. supérieur) à la première (resp. dernière), on ne prend pas en compte la ligne. Donc G[i-1] désigne la valeur de G à la ligne précédent la ligne courante, on peut donc définir une vitesse par v=(x[i+1]-x[i-1])/(t[i+1]-t[i-1]) et les premier et dernier points n'auront pas de vitesse définies. Pour les affectations de variables, les seules syntaxes permises sont v[i]= et v[0]=, autrement dit pas d'expression possible à l'intérieur des crochets.</span></p>
+<p class="rvps5"><span class="rvts13">A l'extérieur des crochets pour repérer une ligne, utiliser iLigne pour éviter des confusions avec une grandeur appelée i. Ex&nbsp;: z=iLigne*10 crée une variable de valeur 0 10 20 …</span></p>
+<p class="rvps5"><span class="rvts13">Pour les </span><span class="rvts14">paramètres</span><span class="rvts13">, la valeur entre crochets [ ] désigne la page et donc L[3] désigne la valeur de L dans la troisième page, on peut donc faire des calculs entre pages de type M=(L[3]-L[4])/4.</span></p>
+
+	</div>
+	
+	
+		<div id="topic_footer">
+
+			<div id="topic_footer_content">
+				Copyright &copy; 2024, Evariste
+			</div>
+		</div>
+	
+
+	<div id="custom_footer"></div>
+
+	
+	
+
+	
+</body>
+	
+</html>
+

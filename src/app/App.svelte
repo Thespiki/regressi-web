@@ -23,7 +23,7 @@
   import { CALCULS_PAGE, type CalculPageMode } from '../core/pagecalc';
   import Options from './Options.svelte';
   import Pointage from './pointage/Pointage.svelte';
-  let pointage = $state(false);
+  import ImageIntensite from './pointage/ImageIntensite.svelte';
   import { prefs, type Disposition } from './preferences.svelte';
 
   let dialogueClavier = $state(false);
@@ -94,6 +94,7 @@
   ]);
   let survolDepot = $state(false);
   let dialogueApropos = $state(false);
+  let dialogueEphemerides = $state(false);
   let dialogueOptions = $state(false);
   let dialogueEntete = $state(false);
   let texteEntete = $state('');
@@ -187,7 +188,7 @@
             { label: 'Clavier', action: () => (dialogueClavier = true) },
             { label: 'Simulation', action: () => nouveauAcq('simulation') },
             { label: 'Presse-Papiers', action: () => coller('Nouveau document : collez le tableau de valeurs', (t) => app.nouveauDepuisTexte(t, 'presse-papiers.rw3')) },
-            { label: 'Video', action: () => (pointage = true) },
+            { label: 'Video', action: () => (app.module = { genre: 'video', fichier: null }) },
             {
               label: 'Arduino/micro:bit',
               sous: [
@@ -198,8 +199,8 @@
               ],
             },
             { label: 'Son', action: () => nouveauAcq('son') },
-            { label: 'Image', action: nd('Image') },
-            { label: 'Ephémérides IMCCE', action: nd('Éphémérides IMCCE') },
+            { label: 'Image', action: () => (app.module = { genre: 'image', fichier: null }) },
+            { label: 'Ephémérides IMCCE', action: () => (dialogueEphemerides = true) },
           ],
         },
         { label: 'Ouvrir', raccourci: 'F3', action: () => ouvrirFichier() },
@@ -282,9 +283,9 @@
     {
       titre: 'Aide',
       items: [
-        { label: 'Table des matières', action: nd('Aide en ligne') },
-        { label: 'Documentation pdf', action: nd('Documentation') },
-        { label: 'Doc. modélisation', action: nd('Documentation modélisation') },
+        { label: 'Table des matières', raccourci: 'F1', action: () => window.open('aide/index.html', '_blank', 'noopener') },
+        { label: 'Documentation pdf', action: () => window.open('doc/regressi.pdf', '_blank', 'noopener') },
+        { label: 'Doc. modélisation', action: () => window.open('doc/regressi-modelisation.pdf', '_blank', 'noopener') },
         { sep: true },
         { label: 'Signaler un bug / Suggérer', action: () => (dialogueRapport = true) },
         { label: 'à propos', action: () => (dialogueApropos = true) },
@@ -294,7 +295,12 @@
 
   function touches(e: KeyboardEvent) {
     const k = e.key;
-    if (k === 'F2') {
+    if (k === 'F1') {
+      // aide de la fenêtre active
+      e.preventDefault();
+      const pages: Record<string, string> = { grandeurs: 'fenetregrandeurs.htm', graphe: 'fenetregraphe.htm', fourier: 'fenetrefourier.htm', statistique: 'fenetrestatistique.htm' };
+      window.open('aide/index.html#' + (pages[app.fenetre] ?? 'general.htm'), '_blank', 'noopener');
+    } else if (k === 'F2') {
       e.preventDefault();
       if (app.fenetre === 'grandeurs' && app.onglet === 'expressions') app.miseAJour();
       else enregistrer(false);
@@ -419,7 +425,7 @@
           <div class="actions">
             <button onclick={() => ouvrirFichier()}>Ouvrir un fichier… (F3)</button>
             <button onclick={() => (dialogueClavier = true)}>Nouveau : saisie au clavier</button>
-            <button onclick={() => (pointage = true)}>Pointage vidéo</button>
+            <button onclick={() => (app.module = { genre: 'video', fichier: null })}>Pointage vidéo</button>
           </div>
           <p class="note">Vous pouvez aussi glisser-déposer un fichier .rw3, .txt ou .csv dans cette fenêtre, ou coller un tableau (Edition > Coller document).<br />Version de développement — non publiée.</p>
         </div>
@@ -549,8 +555,10 @@
 {#if dialogueOptions}
   <Options fermer={() => (dialogueOptions = false)} />
 {/if}
-{#if pointage}
-  <Pointage fermer={() => (pointage = false)} />
+{#if app.module?.genre === 'video'}
+  <Pointage fermer={() => (app.module = null)} fichier={app.module.fichier} />
+{:else if app.module?.genre === 'image'}
+  <ImageIntensite fermer={() => (app.module = null)} fichier={app.module.fichier} />
 {/if}
 
 {#if dialogueEntete}
@@ -589,6 +597,23 @@
 
 {#if dialogueRapport}
   <Rapport fermer={() => (dialogueRapport = false)} />
+{/if}
+
+{#if dialogueEphemerides}
+  <div class="voile" role="presentation">
+    <div class="dialogue" role="dialog" aria-label="Ephémérides IMCCE">
+      <div class="titre">Ephémérides IMCCE</div>
+      <div class="corps">
+        <p>Pour récupérer des éphémérides de planètes, comètes…, accédez au serveur d’éphémérides de l’Institut de mécanique céleste et de calcul des éphémérides (IMCCE) avec le bouton ci-dessous.</p>
+        <p>Lorsque vous aurez généré les données, enregistrez-les dans un fichier VOTable (extension .xml) avec le bouton en haut à droite du tableau, puis ouvrez ce fichier ici (Fichier > Ouvrir, ou glisser-déposer).</p>
+      </div>
+      <div class="pied">
+        <a class="bouton-lien" href="https://ssp.imcce.fr/forms/ephemeris" target="_blank" rel="noopener">Ouvrir le serveur de l’IMCCE</a>
+        <button onclick={() => { dialogueEphemerides = false; ouvrirFichier(); }}>Ouvrir le fichier .xml…</button>
+        <button onclick={() => (dialogueEphemerides = false)}>Fermer</button>
+      </div>
+    </div>
+  </div>
 {/if}
 
 {#if dialogueApropos}

@@ -1,0 +1,133 @@
+﻿<!DOCTYPE html>
+
+<html>
+	
+<head>
+	<title>Options de mod&eacute;lisation</title>
+	<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+	<meta http-equiv="X-UA-Compatible" content="IE=edge">
+	<meta name="description" content="Traitement de donn&eacute;es exp&eacute;rimentales" />
+    <meta name="generator" content="HelpNDoc Standard Edition 10.7.0.400" />
+	
+	
+	
+	<link type="text/css" rel="stylesheet" media="all" href="css/reset.css" />
+	<link type="text/css" rel="stylesheet" media="all" href="css/base.css" />
+	<link type="text/css" rel="stylesheet" media="all" href="css/hnd.css" />
+	<!--[if lte IE 8]>
+		<link type="text/css" rel="stylesheet" media="all" href="css/ielte8.css" />
+	<![endif]-->
+
+	<style type="text/css">
+		#topic_header
+		{
+			background-color: #EFEFEF;
+		}
+	</style>
+
+	
+
+	
+	
+	
+</head>
+
+<body>
+
+
+
+	
+		<div id="topic_header">
+			<div id="topic_header_content">
+				<h1>Options de mod&eacute;lisation</h1>
+				
+				
+				<div id="topic_breadcrumb">
+					<a href="modelisation1.htm">Mod&eacute;lisation</a> &rsaquo;&rsaquo; 
+				</div>
+				
+			</div>
+			
+			<div id="topic_header_nav">
+				
+				
+				<a href="modelisation1.htm"><img src="img/arrow_up.png" alt="Parent"/></a>
+				
+				
+				
+				<a href="sauvegardedelamodelisation.htm"><img src="img/arrow_left.png" alt="Previous"/></a>
+				
+				
+				
+				<a href="bornes.htm"><img src="img/arrow_right.png" alt="Next"/></a>
+				
+				
+			</div>
+			
+			<div class="clear"></div>
+		</div>
+	
+	
+	<div id="topic_content">
+		
+<p class="rvps5"><a name="OPTIONSMODELE"></a><span class="rvts13">Ces options sont accessibles soit par clic droit dans la zone de modélisation soit par clic sur </span><img alt="" style="width : 40px; height : 40px; vertical-align: bottom;" src="lib/Addbis.gif"><span class="rvts13"> suivi du choix "options de modélisation".</span></p>
+<ul style="text-indent: 0px; padding: 0; margin: 0 0 0 0px; list-style-position: inside; list-style-type: disc;">
+ <li class="rvps11 noindent"><span class="rvts14"> Tracé des ellipses d'incertitude</span><span class="rvts13"> : accessible uniquement si les incertitudes des grandeurs expérimentales sont définies.&nbsp;</span></li>
+ <li class="rvps11 noindent"><span class="rvts14"> Inter/Extrapolation </span><span class="rvts13">de la modélisation : si la case est cochée trace le modèle en dehors des bornes de définition de celui-ci et entre les points expérimentaux. On peut extrapoler quand la variable explicative est la 1ère colonne même si ce n'est pas l'abscisse&nbsp;: on définit les bornes d'extrapolation dans la dernière ligne, marquée (Mod) de la boite de dialogue «&nbsp;échelle manuelle&nbsp;».</span></li>
+</ul>
+<p class="rvps5"><span class="rvts13">sinon la fonction n'est calculée que pour les points expérimentaux et ces points sont joints par des segments de droite.</span></p>
+<ul style="text-indent: 0px; padding: 0; margin: 0 0 0 0px; list-style-position: inside; list-style-type: disc;">
+ <li class="rvps11 noindent"><span class="rvts14"> Échelle selon modélisation </span><span class="rvts13">: si la case est cochée détermine l'échelle du graphe selon le modèle courant</span></li>
+ <li class="rvps11 noindent"><span class="rvts14"> Coeff. de corrélation</span><span class="rvts13"> : affichage de celui-ci et des P-valeurs correspondantes</span></li>
+ <li class="rvps11 noindent"><span class="rvts14"> Intervalle de confiance </span><span class="rvts13">: affichage de l'intervalle de confiance de la droite de régression</span></li>
+ <li class="rvps11 noindent"><span class="rvts13"> </span><span class="rvts14">Intervalle de prédiction</span><span class="rvts13"> : affichage de l'intervalle de prédiction, pour une observation individuelle</span></li>
+ <li class="rvps11 noindent"><span class="rvts14"> P-valeur</span><span class="rvts13"> : affiche dans la zone de résultats les P-valeurs des coefficients&nbsp;</span></li>
+ <li class="rvps11 noindent"><span class="rvts13"> </span><span class="rvts14">T</span><span class="rvts35">est du </span><span class="rvts36">χ</span><span class="rvts35">²</span><span class="rvts22"> &nbsp;(chi2) : affiche un </span><span class="rvts26">χ</span><span class="rvts22">² &nbsp;réduit qui devrait être proche de 1</span></li>
+ <li class="rvps11 noindent"><span class="rvts14"> Pages indépendantes</span><span class="rvts13"> : l'expression des modèles peut être différente selon la page concernée&nbsp;</span></li>
+ <li class="rvps11 noindent"><span class="rvts14"> Valeur initiale </span><span class="rvts13">: dans le cas d'une modélisation par équation différentielle, si la case est décochée, la valeur initiale est la valeur expérimentale ; si cochée, on considère la valeur initiale comme un paramètre à déterminer</span></li>
+ <li class="rvps11 noindent"><span class="rvts14"> Levenberg-Marquardt </span><span class="rvts13">: utilisation de cette méthode de recherche au lieu de Newton-Gauss. Après test, cette méthode s'est avérée plus fiable uiquement dans un cas : la fonction puissance y=a*x^n avec n comme paramètre.</span></li>
+ <li class="rvps11 noindent"><span class="rvts13"> </span><span class="rvts14">Nombre de chiffres significatifs </span><span class="rvts13">: on a le choix entre :</span></li>
+</ul>
+<ul style="text-indent: 0px; padding: 0; margin: 0 0 0 24px; list-style-position: outside; list-style-type: disc;">
+ <ul style="text-indent: 0px; padding: 0; margin: 0 0 0 48px; list-style-position: outside; list-style-type: circle;">
+  <li class="rvps12 noindent"><span class="rvts13">Eduscol : deux chiffres</span></li>
+  <li class="rvps12 noindent"><span class="rvts13">GUM : deux chiffres si le premier chiffre de l'incertitude est 1,2 ou 3</span></li>
+  <li class="rvps12 noindent"><span class="rvts13">Unique : un chiffre</span></li>
+ </ul>
+</ul>
+<p class="rvps12"><span class="rvts13"><br/></span></p>
+<p class="rvps13"><span class="rvts13">Le menu accessible par le bouton </span><img alt="" style="padding : 1px;" src="lib/Modelisation.gif"><span class="rvts13"> permet de choisir :</span></p>
+<ul style="text-indent: 0px; padding: 0; margin: 0 0 0 24px; list-style-position: outside; list-style-type: disc;">
+ <li class="rvps12 noindent"><span class="rvts13">Résidus : trace en dessous du graphe y(x) le graphe des résidus (y(mod)-y(exp))=f(x). ON peut choisir (cases à cocher) les résidus normalisés c'est dire que divisés par l'incertitude-type.&nbsp;</span></li>
+ <li class="rvps12 noindent"><span class="rvts13">RàZ :&nbsp;</span></li>
+ <li class="rvps12 noindent"><span class="rvts13">Sauver modèle : sauve les valeurs de y ou celles des paramètres dans de nouvelles grandeurs</span></li>
+ <li class="rvps12 noindent"><span class="rvts13">Sauver paramètres : &nbsp;sauve les valeurs des paramètres dans de nouvelles grandeurs</span></li>
+ <li class="rvps12 noindent"><span class="rvts13">Modèle en titre du graphe :</span></li>
+ <li class="rvps12 noindent"><span class="rvts13">Tracé des intersections :&nbsp;</span></li>
+ <li class="rvps12 noindent"><span class="rvts14">Monte-Carlo</span><span class="rvts13"> : Effectue la modélisation N fois (N réglable dans les options de modélisation) en relançant à chaque fois le tirage au sort de noise (en cas d'utilisation de la fonction noise dans les calculs) ou en bruitant les données à partir de leur incertitude, puis détermine les moyennes et écart-type des paramètres.</span><span class="rvts19"> </span><span class="rvts28">MonteCarlo est juste là pour « vérifier » et donc ne fonctionne que lorsqu’on clique dessus, n’a pas d’effet autre que l’affichage des résultats de MC.</span></li>
+</ul>
+<p class="rvps2"><span class="rvts37"><br/></span></p>
+<p class="rvps12"><span class="rvts13"><br/></span></p>
+<p class="rvps12"><span class="rvts13"><br/></span></p>
+
+	</div>
+	
+	
+		<div id="topic_footer">
+
+			<div id="topic_footer_content">
+				Copyright &copy; 2024, Evariste
+			</div>
+		</div>
+	
+
+	<div id="custom_footer"></div>
+
+	
+	
+
+	
+</body>
+	
+</html>
+

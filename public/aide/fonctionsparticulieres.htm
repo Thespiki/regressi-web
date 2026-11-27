@@ -1,0 +1,129 @@
+﻿<!DOCTYPE html>
+
+<html>
+	
+<head>
+	<title>Fonctions particuli&egrave;res</title>
+	<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+	<meta http-equiv="X-UA-Compatible" content="IE=edge">
+	<meta name="description" content="Traitement de donn&eacute;es exp&eacute;rimentales" />
+    <meta name="generator" content="HelpNDoc Standard Edition 10.7.0.400" />
+	
+	
+	
+	<link type="text/css" rel="stylesheet" media="all" href="css/reset.css" />
+	<link type="text/css" rel="stylesheet" media="all" href="css/base.css" />
+	<link type="text/css" rel="stylesheet" media="all" href="css/hnd.css" />
+	<!--[if lte IE 8]>
+		<link type="text/css" rel="stylesheet" media="all" href="css/ielte8.css" />
+	<![endif]-->
+
+	<style type="text/css">
+		#topic_header
+		{
+			background-color: #EFEFEF;
+		}
+	</style>
+
+	
+
+	
+	
+	
+</head>
+
+<body>
+
+
+
+	
+		<div id="topic_header">
+			<div id="topic_header_content">
+				<h1>Fonctions particuli&egrave;res</h1>
+				
+				
+				<div id="topic_breadcrumb">
+					<a href="calculs.htm">Calculs</a> &rsaquo;&rsaquo; 
+				</div>
+				
+			</div>
+			
+			<div id="topic_header_nav">
+				
+				
+				<a href="calculs.htm"><img src="img/arrow_up.png" alt="Parent"/></a>
+				
+				
+				
+				<a href="deriveeetintegrale.htm"><img src="img/arrow_left.png" alt="Previous"/></a>
+				
+				
+				
+				<a href="fonctions.htm"><img src="img/arrow_right.png" alt="Next"/></a>
+				
+				
+			</div>
+			
+			<div class="clear"></div>
+		</div>
+	
+	
+	<div id="topic_content">
+		
+<ul style="text-indent: 0px; padding: 0; margin: 0 0 0 24px; list-style-position: outside; list-style-type: disc;">
+ <li class="rvps5 noindent"><a name="FONCTIONSPARTICULIERES"></a><span class="rvts14">Ech</span><span class="rvts13">(x) : échelon vaut 0 si x&lt;0 et 1 si x&gt;0</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">Creneau</span><span class="rvts13">(exp,f,r) : signal créneau, considéré comme fonction de l'expression exp, symétrique (±1), de fréquence f et de rapport cyclique r (durée à l'état haut divisée par la période), vaut +1 si exp modulo la période est inférieur au rapport cyclique, -1 sinon. Le créneau débute à 0. E</span><span class="rvts21">xemples :</span></li>
+ <ul style="text-indent: 0px; padding: 0; margin: 0 0 0 48px; list-style-position: outside; list-style-type: circle;">
+  <li class="rvps8 noindent"><span class="rvts21">creneau(t,1000,0.5)</span></li>
+  <li class="rvps8 noindent"><span class="rvts21">creneau(t-0.2,1000,0.5) pour décaler le début du créneau</span></li>
+ </ul>
+ <li class="rvps5 noindent"><span class="rvts14">Triangle</span><span class="rvts13">(exp,f,r) : signal triangulaire, considéré comme fonction de l'expression exp, alternatif d'amplitude 1, de fréquence f et de rapport cyclique r (durée avec pente positive divisée par la période)</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">Rand</span><span class="rvts13">(x) renvoie une valeur aléatoire entre 0 et x avec une répartition uniforme</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">Noise</span><span class="rvts13">(x) : valeur aléatoire centrée (sur zéro) d'écart-type x&nbsp;avec une répartition gaussienne</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">BitAlea</span><span class="rvts13">(t,T,n) : mot alétoire de n (1..8) bits, de période T à l'instant t ; n est facultatif et dans ce cas prend la valeur par défaut 1.</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">If</span><span class="rvts13">(test,expression si test vrai, expression sinon) : Fonction conditionnelle. Exemple : dosage d'une base faible par un acide fort pH=IF(v&lt;ve,pKa+log(ve-v)/v),a-log((v-ve)/(v+v0))). On peut utiliser XOR OR AND. voir les fichiers d'exemple </span>H3PO4<span class="rvts13"> et </span>acide acétique<span class="rvts13">. On peut utiliser si à la place de if.</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">PieceWise</span><span class="rvts13">([test,expression si test vrai], expression sinon), le terme entre crochets pouvant être répété. Exemple : &nbsp;z=PieceWise(x&lt;5,2,x&lt;10,2*x,x&lt;20,3*x,-10). On peut utiliser XOR OR AND.</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">Aire</span><span class="rvts13">(y,x) donne la surface à l'intérieur de la courbe x(y) calculé par une méthode des trapèzes&nbsp;:&nbsp;</span><br/><span class="rvts13">z[i] := z[i-1]+(y[i]+y[i-1])/2)*(x[i]-x[i-1]). Le résultat est un paramètre.</span></li>
+ <ul style="text-indent: 0px; padding: 0; margin: 0 0 0 48px; list-style-position: outside; list-style-type: circle;">
+  <li class="rvps6 noindent"><span class="rvts13">Le calcul se fait entre le premier point et le point qui permet d'effectuer un tour (égal au premier point à mieux que 1/16 de l'étendue des mesures) &nbsp;</span></li>
+ </ul>
+ <li class="rvps5 noindent"><span class="rvts14">LisseF</span><span class="rvts13">(y)&nbsp;: supprime les points “&nbsp;incorrects&nbsp;” puis effectue un lissage de y par filtrage numérique d'ordre 1 avec comme temps caractéristique N fois la période d'échantillonnage. Sous la forme lisseF(y,N), on peut imposer N, sinon cette valeur de N est paramétrable dans les options, onglet calcul (N entier entre 1 et 32).</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">Lisse</span><span class="rvts13">(y)&nbsp;(ou lisseC): supprime les points “&nbsp;incorrects&nbsp;” puis effectue un lissage de y centré avec N points à droite et N points à gauche. Sous la forme lisseC(y,N), on peut imposer N, sinon cette valeur de N est paramétrable dans les options, onglet calcul (N entier entre 1 et 32).</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">Init</span><span class="rvts13">(x) : valeur initiale de x. Le résultat est un paramètre.</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">Pos</span><span class="rvts13">(x,expression,option) : renvoie la valeur de x tel que l'expression soit vérifiée (cas où l'expression est du type f(x)=g(x)) ou soit nulle (cas où l'expression est du type f(x)). Le troisième terme, facultatif, peut être up (resp. down) ce qui signifiera que l'équation doit être vérifiée et x croisant (resp. décroissant). Si le troisième terme est mini (resp. maxi), pos donne la valeur de x correspondant au mini (resp. maxi) de l'expression.</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">Sign</span><span class="rvts13">(x) : signe =-1 si x&lt;0 et +1 si x&gt;0.</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">Peigne</span><span class="rvts13">(t,dt) : pseudo-peigne de Dirac de pas dt.</span></li>
+</ul>
+<ul style="text-indent: 0px; padding: 0; margin: 0 0 0 24px; list-style-position: outside; list-style-type: disc;">
+ <li class="rvps5 noindent"><span class="rvts14">freq</span><span class="rvts13">(x)&nbsp;: fréquence du signal x le temps étant la première colonne</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">freqInst</span><span class="rvts13">(x)&nbsp;: fréquence instantanée du signal x le temps étant la première colonne</span></li>
+ <li class="rvps5 noindent"><span class="rvts14">phase</span><span class="rvts13">(x,y)&nbsp;: phase de y par rapport à x</span></li>
+</ul>
+<p class="rvps5"><span class="rvts13">Méthode de calcul de fréquence, phase et valeur efficace&nbsp;: cela fonctionne comme sur les oscilloscopes numériques&nbsp;:</span></p>
+<p class="rvps5"><span class="rvts13">Etape 1 : on cherche les maxi et mini, on détermine la référence = (maxi+mini)2.</span></p>
+<p class="rvps5"><span class="rvts13">Etape 2 : on cherche un front montant t0 au passage par la référence puis le front montant suivant t1.</span></p>
+<p class="rvps5"><span class="rvts13">Etape 3 : on calcule Freq(x)=1/(t1-t0)&nbsp;et Phase(x,y)=t0y – t0x traduit en phase</span></p>
+<p class="rvps5"><span class="rvts13">Si t1 existe (nécessité de deux périodes pour en être sûr), on applique la définition des valeurs efficace entre t0 et t1. Sinon on effectue le calcul sur l'ensemble des points Remarque&nbsp;: avoir un grand nombre de points permet d'avoir des t0 et t1 précis et de pouvoir confondre la moyenne discrète et la moyenne continue.</span></p>
+<p class="rvps5"><span class="rvts13"><br/></span></p>
+
+	</div>
+	
+	
+		<div id="topic_footer">
+
+			<div id="topic_footer_content">
+				Copyright &copy; 2024, Evariste
+			</div>
+		</div>
+	
+
+	<div id="custom_footer"></div>
+
+	
+	
+
+	
+</body>
+	
+</html>
+
