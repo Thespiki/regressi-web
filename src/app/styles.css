@@ -137,3 +137,25 @@ textarea.memo { flex: 1; border: none; resize: none; font-family: 'Segoe UI', sy
 .dialogue .pied button { min-width: 80px; padding: 3px 10px; border: 1px solid #888; background: #e1e1e1; }
 .dialogue input, .dialogue select, .dialogue textarea { font: inherit; padding: 2px 4px; }
 .dialogue table td { padding: 2px 4px; }
+
+.zone-coller { width: 520px; max-width: 80vw; height: 220px; font: 13px Consolas, monospace; }
+
+/* Impression (Fichier > Imprimer) : la fenêtre courante seule, en-tête fichier / page / date */
+.entete-impression { display: none; }
+@media print {
+  @page { size: landscape; margin: 10mm; }
+  html, body, #app, .app { height: auto !important; overflow: visible !important; background: #fff; }
+  .menubar, .toolbar, .barre-page, .boutons, .bandeau-modele, .message, .voile, .outils-modele, .ajuster,
+  .choix-axes, .inserer, .options-stat, .coord3d, .accueil { display: none !important; }
+  .entete-impression { display: flex; justify-content: space-between; font-size: 12pt; border-bottom: 1px solid #000; margin-bottom: 4mm; }
+  .mdi { position: static !important; overflow: visible !important; }
+  .fenetre { position: static !important; }
+  .graphe-corps, .stat-corps { display: flex; }
+  .graphe-canvas { position: relative; height: 150mm !important; flex: 1; }
+  .graphe-canvas canvas { width: 100% !important; height: 100% !important; object-fit: contain; }
+  textarea { border: none !important; resize: none; overflow: visible; }
+  .coord-info { display: none; }
+  .panneau-gauche { display: none !important; }
+  .grille-zone { overflow: visible !important; position: static !important; }
+  table.grille thead th { position: static !important; }
+}

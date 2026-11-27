@@ -1,7 +1,9 @@
 /**
  * État global de l'application (équivalent des variables globales de regmain.pas).
  */
-import { newDoc, newGrandeur, newPage, type RegressiDoc } from '../core/model';
+import { newDoc, newGrandeur, newPage, type Page, type RegressiDoc } from '../core/model';
+import { ajouterPage, grouperPages, pageDepuisColonnes, pageVierge, recopierPage, supprimerPage, trierPages } from '../core/pages';
+import { colonnesPourDocument, documentDepuisTableau, lireTableau } from '../core/io/texte';
 import { Workspace } from '../core/calc/workspace';
 import { readRw3, writeRw3 } from '../core/rw3/document';
 import { Modelisation, type CalculPage } from '../core/modele/modelisation';
@@ -167,6 +169,107 @@ class AppState {
     this.calculModele = m.lancer(this.page, ajuste);
     if (ajuste) this.modifie = true;
     this.version++;
+  }
+
+  // -------------------------------------------------------------------------
+  // Pages et tableaux de texte
+  // -------------------------------------------------------------------------
+
+  /** Dernière page supprimée (Edition > Annuler suppression) */
+  private pageSupprimee: { page: Page; indice: number } | null = null;
+
+  /** Après un changement de la liste des pages : recalcul complet. */
+  private pagesModifiees(page: number) {
+    this.ws!.rebuild();
+    this.page = Math.max(0, Math.min(page, this.doc!.pages.length - 1));
+    if (this.modele?.modeles.length) {
+      this.modele.compiler(this.texteModele.split(/\r?\n/));
+      if (this.modele.definie) this.calculModele = this.modele.lancer(this.page, false);
+    }
+    this.modifie = true;
+    this.version++;
+  }
+
+  nouvellePageVierge() {
+    if (!this.doc) return;
+    this.pagesModifiees(ajouterPage(this.doc, pageVierge(this.doc, this.page)));
+    this.fenetre = 'grandeurs';
+    this.onglet = 'tableau';
+  }
+
+  recopierPageCourante() {
+    if (!this.doc) return;
+    this.pagesModifiees(recopierPage(this.doc, this.page));
+  }
+
+  supprimerPageCourante() {
+    if (!this.doc) return;
+    const k = this.page;
+    const p = supprimerPage(this.doc, k);
+    if (!p) {
+      this.info('Impossible de supprimer la seule page', 'erreur');
+      return;
+    }
+    this.pageSupprimee = { page: p, indice: k };
+    this.pagesModifiees(k);
+    this.info(`Page ${k + 1} supprimée (Edition > Annuler suppression pour la rétablir)`);
+  }
+
+  annulerSuppression() {
+    const s = this.pageSupprimee;
+    if (!this.doc || !s) {
+      this.info('Rien à rétablir', 'erreur');
+      return;
+    }
+    this.doc.pages.splice(Math.min(s.indice, this.doc.pages.length), 0, s.page);
+    this.pageSupprimee = null;
+    this.pagesModifiees(s.indice);
+  }
+
+  grouperLesPages() {
+    if (!this.doc) return;
+    if (this.doc.pages.filter((p) => p.active).length < 2) {
+      this.info('Il faut au moins deux pages', 'erreur');
+      return;
+    }
+    grouperPages(this.doc);
+    this.pagesModifiees(0);
+  }
+
+  trierLesPages(nom: string) {
+    const ws = this.ws, doc = this.doc;
+    const g = ws?.byName(nom);
+    if (!ws || !doc || !g) return;
+    const valeurs = doc.pages.map((_, p) => ws.valeur(p, g));
+    const courante = doc.pages[this.page];
+    trierPages(doc, (p) => valeurs[p]);
+    this.pagesModifiees(doc.pages.indexOf(courante));
+  }
+
+  /** Nouveau document à partir d'un tableau de texte (presse-papiers, .txt, .csv) */
+  nouveauDepuisTexte(texte: string, nom: string, transpose = false) {
+    try {
+      const doc = documentDepuisTableau(lireTableau(texte, transpose));
+      this.charger(doc, nom);
+      this.fileHandle = null;
+      this.modifie = true;
+      this.onglet = 'tableau';
+    } catch (e) {
+      this.info((e as Error).message, 'erreur');
+    }
+  }
+
+  /** Coller page : nouvelle page avec les colonnes du presse-papiers (reconnues par nom, sinon dans l'ordre) */
+  collerPage(texte: string) {
+    if (!this.doc) return this.nouveauDepuisTexte(texte, 'presse-papiers.rw3');
+    const t = lireTableau(texte);
+    const cols = t.colonnes.length ? colonnesPourDocument(this.doc, t) : null;
+    if (!cols) {
+      this.info('Les colonnes collées ne correspondent pas aux variables du fichier', 'erreur');
+      return;
+    }
+    this.pagesModifiees(ajouterPage(this.doc, pageDepuisColonnes(this.doc, this.page, cols)));
+    this.info(`Page ${this.page + 1} ajoutée (${cols[0]?.length ?? 0} lignes)`);
   }
 
   info(texte: string, type: 'info' | 'erreur' = 'info') {

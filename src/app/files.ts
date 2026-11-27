@@ -5,16 +5,37 @@
  */
 import { app } from './state.svelte';
 
-const TYPES = [{ description: 'Fichiers Regressi', accept: { 'application/octet-stream': ['.rw3'] } }];
+const TYPES = [
+  { description: 'Fichiers Regressi', accept: { 'application/octet-stream': ['.rw3'] } },
+  { description: 'Tableaux de valeurs (texte, CSV)', accept: { 'text/plain': ['.txt', '.csv', '.dat'] } },
+];
 
-export async function ouvrirFichier() {
+/** Texte d'un fichier : UTF-8, sinon Windows-1252 (fichiers des anciens logiciels) */
+export function decoderTexte(bytes: Uint8Array): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder('windows-1252').decode(bytes);
+  }
+}
+
+const estTexte = (nom: string) => /\.(txt|csv|dat|tsv)$/i.test(nom);
+
+/** Ouvre un .rw3, ou un tableau de valeurs .txt / .csv */
+function ouvrirOctetsSelonType(bytes: Uint8Array, nom: string, transpose = false) {
+  if (estTexte(nom) || transpose) {
+    app.nouveauDepuisTexte(decoderTexte(bytes), nom.replace(/\.[^.]*$/, '') + '.rw3', transpose);
+  } else app.ouvrirOctets(bytes, nom);
+}
+
+export async function ouvrirFichier(transpose = false) {
   const w = window as any;
   if (w.showOpenFilePicker) {
     try {
       const [h] = await w.showOpenFilePicker({ types: TYPES, multiple: false });
       const f: File = await h.getFile();
-      app.ouvrirOctets(new Uint8Array(await f.arrayBuffer()), f.name);
-      app.fileHandle = h;
+      ouvrirOctetsSelonType(new Uint8Array(await f.arrayBuffer()), f.name, transpose);
+      app.fileHandle = estTexte(f.name) || transpose ? null : h;
     } catch (e) {
       if ((e as Error).name !== 'AbortError') app.info((e as Error).message, 'erreur');
     }
@@ -22,18 +43,18 @@ export async function ouvrirFichier() {
   }
   const input = document.createElement('input');
   input.type = 'file';
-  input.accept = '.rw3,.RW3';
+  input.accept = '.rw3,.RW3,.txt,.csv,.dat,.tsv';
   input.onchange = async () => {
     const f = input.files?.[0];
     if (!f) return;
-    app.ouvrirOctets(new Uint8Array(await f.arrayBuffer()), f.name);
+    ouvrirOctetsSelonType(new Uint8Array(await f.arrayBuffer()), f.name, transpose);
     app.fileHandle = null;
   };
   input.click();
 }
 
 export async function ouvrirFichierDepose(f: File) {
-  app.ouvrirOctets(new Uint8Array(await f.arrayBuffer()), f.name);
+  ouvrirOctetsSelonType(new Uint8Array(await f.arrayBuffer()), f.name);
   app.fileHandle = null;
 }
 
@@ -45,7 +66,7 @@ export async function enregistrer(sous = false) {
     if (!sous && app.fileHandle) {
       await ecrire(app.fileHandle, bytes);
     } else if (w.showSaveFilePicker) {
-      const h = await w.showSaveFilePicker({ suggestedName: app.nomFichier || 'sans nom.rw3', types: TYPES });
+      const h = await w.showSaveFilePicker({ suggestedName: app.nomFichier || 'sans nom.rw3', types: [TYPES[0]] });
       await ecrire(h, bytes);
       app.fileHandle = h;
       app.nomFichier = h.name;
@@ -69,3 +90,27 @@ async function ecrire(h: FileSystemFileHandle, bytes: Uint8Array) {
   await s.write(bytes);
   await s.close();
 }
+
+/** Enregistre un texte sous un nouveau nom (sélecteur si disponible, sinon téléchargement) */
+export async function exporterTexte(nom: string, texte: string, description: string, ext: string, mime = 'text/plain') {
+  const w = window as any;
+  const bytes = new TextEncoder().encode(texte);
+  try {
+    if (w.showSaveFilePicker) {
+      const h = await w.showSaveFilePicker({ suggestedName: nom, types: [{ description, accept: { [mime]: [ext] } }] });
+      await ecrire(h, bytes);
+    } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([bytes as BlobPart], { type: mime }));
+      a.download = nom;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    }
+    app.info(`${description} : ${nom}`);
+  } catch (e) {
+    if ((e as Error).name !== 'AbortError') app.info((e as Error).message, 'erreur');
+  }
+}
+
+/** Nom du fichier courant avec une autre extension */
+export const nomAvecExtension = (ext: string) => (app.nomFichier || 'sans nom').replace(/\.[^.]*$/, '') + ext;

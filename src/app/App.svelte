@@ -10,13 +10,47 @@
   import Graphe3D from './windows/Graphe3D.svelte';
   import { app, type Fenetre } from './state.svelte';
   import { ICONES } from './icons';
-  import { ouvrirFichier, ouvrirFichierDepose, enregistrer } from './files';
+  import { ouvrirFichier, ouvrirFichierDepose, enregistrer, exporterTexte, nomAvecExtension } from './files';
+  import { exporterLatex, exporterPython, exporterTableur } from '../core/io/texte';
   import { pasDisponible } from './actions';
   import Rapport from './Rapport.svelte';
   import { viderFile } from './rapport';
 
   let dialogueClavier = $state(false);
   let dialogueRapport = $state(false);
+  /** Collage : si le navigateur refuse la lecture directe du presse-papiers, zone où coller */
+  let dialogueColler = $state<{ titre: string; action: (t: string) => void } | null>(null);
+  let texteColle = $state('');
+  let dialogueTri = $state(false);
+  let nomTri = $state('');
+
+  async function coller(titre: string, action: (t: string) => void) {
+    try {
+      const t = await navigator.clipboard.readText();
+      if (t.trim()) {
+        action(t);
+        return;
+      }
+    } catch {
+      /* lecture refusée : on passe par la zone de collage */
+    }
+    texteColle = '';
+    dialogueColler = { titre, action };
+  }
+
+  function exporter(genre: 'py' | 'tex' | 'csv' | 'txt') {
+    const ws = app.ws;
+    if (!ws) return;
+    if (genre === 'py') exporterTexte(nomAvecExtension('.py'), exporterPython(ws, app.page), 'Script Python', '.py', 'text/x-python');
+    else if (genre === 'tex') exporterTexte(nomAvecExtension('.tex'), exporterLatex(ws, app.page), 'Tableau LaTeX', '.tex', 'application/x-tex');
+    else if (genre === 'csv') exporterTexte(nomAvecExtension('.csv'), exporterTableur(ws, app.page, 'csv', true), 'Tableur CSV', '.csv', 'text/csv');
+    else exporterTexte(nomAvecExtension('.txt'), exporterTableur(ws, app.page, 'txt'), 'Texte avec tabulation', '.txt');
+  }
+
+  const grandeursTri = $derived.by(() => {
+    app.version;
+    return app.ws?.grandeurs.filter((g) => g.kind === 'constante' || g.kind === 'parametre') ?? [];
+  });
 
   // Rapports gardés hors ligne : renvoyés au démarrage et au retour du réseau.
   async function renvoyerEnAttente() {
@@ -78,7 +112,7 @@
           sous: [
             { label: 'Clavier', action: () => (dialogueClavier = true) },
             { label: 'Simulation', action: nd('Nouveau : simulation') },
-            { label: 'Presse-Papiers', action: nd('Nouveau : presse-papiers') },
+            { label: 'Presse-Papiers', action: () => coller('Nouveau document : collez le tableau de valeurs', (t) => app.nouveauDepuisTexte(t, 'presse-papiers.rw3')) },
             { label: 'Video', action: nd('Vidéo (sera le module Pointage)') },
             { label: 'Arduino/micro:bit', action: nd('Arduino / micro:bit') },
             { label: 'Son', action: nd('Son') },
@@ -86,7 +120,7 @@
             { label: 'Ephémérides IMCCE', action: nd('Éphémérides IMCCE') },
           ],
         },
-        { label: 'Ouvrir', raccourci: 'F3', action: ouvrirFichier },
+        { label: 'Ouvrir', raccourci: 'F3', action: () => ouvrirFichier() },
         { label: 'Enregistrer', raccourci: 'F2', action: () => enregistrer(false), inactif: !ouvert },
         { label: 'Enregistrer sous..', action: () => enregistrer(true), inactif: !ouvert },
         { label: 'Envoyer', action: nd('Envoyer') },
@@ -95,23 +129,25 @@
         { label: 'Importer traitements', action: nd('Importer traitements') },
         { label: 'Imprimer', raccourci: 'Ctrl+P', action: () => window.print(), inactif: !ouvert },
         { label: 'Param. imprimante', action: () => window.print() },
-        { label: 'Ouvrir ".csv horizontal"', action: nd('CSV horizontal') },
-        { label: 'Exporter Python', action: nd('Exporter Python') },
-        { label: 'Exporter Latex', action: nd('Exporter LaTeX') },
+        { label: 'Ouvrir ".csv horizontal"', action: () => ouvrirFichier(true) },
+        { label: 'Exporter Python', action: () => exporter('py'), inactif: !ouvert },
+        { label: 'Exporter Latex', action: () => exporter('tex'), inactif: !ouvert },
+        { label: 'Exporter tableur (.csv)', action: () => exporter('csv'), inactif: !ouvert },
+        { label: 'Exporter texte (.txt)', action: () => exporter('txt'), inactif: !ouvert },
       ],
     },
     {
       titre: 'Edition',
       items: [
-        { label: 'Annuler suppression', action: nd('Annuler suppression') },
+        { label: 'Annuler suppression', action: () => app.annulerSuppression(), inactif: !ouvert },
         { label: 'Couper', raccourci: 'Ctrl+X', action: () => document.execCommand('cut') },
         { label: 'Copier', raccourci: 'Ctrl+C', action: () => document.execCommand('copy') },
-        { label: 'Coller', raccourci: 'Ctrl+V', action: nd('Coller') },
+        { label: 'Coller', raccourci: 'Ctrl+V', action: () => coller('Coller une page : collez le tableau de valeurs', (t) => app.collerPage(t)) },
         { label: 'Annuler', raccourci: 'Ctrl+Z', action: () => document.execCommand('undo') },
         { label: 'Supprimer', raccourci: 'Ctrl+Suppr', action: nd('Supprimer') },
         { sep: true },
-        { label: 'Coller page', action: nd('Coller page') },
-        { label: 'Coller document', action: nd('Coller document') },
+        { label: 'Coller page', action: () => coller('Coller une page : collez le tableau de valeurs', (t) => app.collerPage(t)), inactif: !ouvert },
+        { label: 'Coller document', action: () => coller('Nouveau document : collez le tableau de valeurs', (t) => app.nouveauDepuisTexte(t, 'presse-papiers.rw3')) },
         { sep: true },
         { label: "En-tête d'impression", action: nd("En-tête d'impression") },
         { label: 'Récupération sauvegarde auto.', action: nd('Récupération sauvegarde auto.') },
@@ -145,18 +181,18 @@
         {
           label: 'Nouvelle',
           sous: [
-            { label: 'Créer page vierge', action: nd('Créer page vierge') },
-            { label: 'Recopier page', action: nd('Recopier page') },
+            { label: 'Créer page vierge', action: () => app.nouvellePageVierge(), inactif: !ouvert },
+            { label: 'Recopier page', action: () => app.recopierPageCourante(), inactif: !ouvert },
             { label: 'Calculer page', action: nd('Calculer page') },
-            { label: 'Presse-papiers', action: nd('Page depuis le presse-papiers') },
+            { label: 'Presse-papiers', action: () => coller('Nouvelle page : collez le tableau de valeurs', (t) => app.collerPage(t)), inactif: !ouvert },
             { label: 'Distribuer', action: nd('Distribuer') },
           ],
         },
-        { label: 'Supprimer', action: nd('Supprimer la page') },
-        { label: 'Trier', action: nd('Trier les pages') },
+        { label: 'Supprimer', action: () => app.supprimerPageCourante(), inactif: !ouvert },
+        { label: 'Trier', action: () => { nomTri = grandeursTri[0]?.nom ?? ''; if (nomTri) dialogueTri = true; else app.info('Pas de constante ni de paramètre pour trier les pages', 'erreur'); }, inactif: !ouvert },
         { label: 'Rééchantillonner', action: nd('Rééchantillonner') },
         { label: 'Sélectionner', action: nd('Sélectionner les pages') },
-        { label: 'Grouper', action: nd('Grouper les pages') },
+        { label: 'Grouper', action: () => confirm('Mettre toutes les pages actives bout à bout dans une seule page ?') && app.grouperLesPages(), inactif: !ouvert },
         { label: 'Grouper colonnes', action: nd('Grouper colonnes') },
       ],
     },
@@ -234,7 +270,7 @@
 
   <div class="toolbar">
     <button class="tb-btn petit" title="Enregistrer (F2)" onclick={() => enregistrer(false)} disabled={!ouvert}>{@html ICONES.enregistrer}</button>
-    <button class="tb-btn petit" title="Ouvrir un fichier (F3)" onclick={ouvrirFichier}>{@html ICONES.ouvrir}</button>
+    <button class="tb-btn petit" title="Ouvrir un fichier (F3)" onclick={() => ouvrirFichier()}>{@html ICONES.ouvrir}</button>
     <button class="tb-btn petit" title="Annuler" onclick={nd('Annuler')}>{@html ICONES.annuler}</button>
     <button class="tb-btn" class:actif={ouvert && app.fenetre === 'grandeurs'} onclick={() => voir('grandeurs')} disabled={!ouvert}>{@html ICONES.grandeurs}Grandeurs</button>
     <button class="tb-btn" class:actif={ouvert && app.fenetre === 'graphe'} onclick={() => voir('graphe')} disabled={!ouvert} title="Fenêtre graphique des variables (F5)">{@html ICONES.graphe}Graphe</button>
@@ -264,6 +300,12 @@
     </div>
   {/if}
 
+  {#if app.doc}
+    <div class="entete-impression">
+      <span>{app.nomFichier}{app.doc.pages.length > 1 ? ` — page ${app.page + 1}/${app.doc.pages.length}` : ''}{app.doc.pages[app.page]?.commentaire ? ` — ${app.doc.pages[app.page].commentaire}` : ''}</span>
+      <span>{new Date().toLocaleDateString('fr-FR')}</span>
+    </div>
+  {/if}
   <div class="mdi">
     {#if !app.doc}
       <div class="accueil">
@@ -274,10 +316,10 @@
             ordinateur, vos fichiers ne quittent pas l'ordinateur.
           </p>
           <div class="actions">
-            <button onclick={ouvrirFichier}>Ouvrir un fichier… (F3)</button>
+            <button onclick={() => ouvrirFichier()}>Ouvrir un fichier… (F3)</button>
             <button onclick={() => (dialogueClavier = true)}>Nouveau : saisie au clavier</button>
           </div>
-          <p class="note">Vous pouvez aussi glisser-déposer un fichier .rw3 dans cette fenêtre.<br />Version de développement — non publiée.</p>
+          <p class="note">Vous pouvez aussi glisser-déposer un fichier .rw3, .txt ou .csv dans cette fenêtre, ou coller un tableau (Edition > Coller document).<br />Version de développement — non publiée.</p>
         </div>
       </div>
     {:else if app.fenetre === 'grandeurs'}
@@ -316,6 +358,40 @@
       <div class="pied">
         <button onclick={nouveauClavier}>OK</button>
         <button onclick={() => (dialogueClavier = false)}>Annuler</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+{#if dialogueColler}
+  <div class="voile" role="presentation">
+    <div class="dialogue" role="dialog" aria-label="Coller">
+      <div class="titre">{dialogueColler.titre}</div>
+      <div class="corps">
+        <p class="note">Collez ici (Ctrl+V) les valeurs copiées dans un tableur ou un autre logiciel : une colonne par grandeur, noms et unités en tête facultatifs.</p>
+        <!-- svelte-ignore a11y_autofocus -->
+        <textarea class="zone-coller" bind:value={texteColle} autofocus spellcheck="false"></textarea>
+      </div>
+      <div class="pied">
+        <button disabled={!texteColle.trim()} onclick={() => { const d = dialogueColler!; dialogueColler = null; d.action(texteColle); }}>OK</button>
+        <button onclick={() => (dialogueColler = null)}>Annuler</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+{#if dialogueTri}
+  <div class="voile" role="presentation">
+    <div class="dialogue" role="dialog" aria-label="Trier les pages">
+      <div class="titre">Trier les pages</div>
+      <div class="corps">
+        <label>Par valeur croissante de
+          <select bind:value={nomTri}>{#each grandeursTri as g}<option>{g.nom}</option>{/each}</select>
+        </label>
+      </div>
+      <div class="pied">
+        <button onclick={() => { dialogueTri = false; app.trierLesPages(nomTri); }}>OK</button>
+        <button onclick={() => (dialogueTri = false)}>Annuler</button>
       </div>
     </div>
   </div>
