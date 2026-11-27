@@ -6,6 +6,7 @@
 import { GenreCalcul, variablesExp, constantesExp, type RegressiDoc } from '../model';
 import { compile, CompileError, type Compiled, type Genre, type Node, type SymbolRef, isLettre, isCaracGrandeur } from './compiler';
 import { FONCTIONS, delphiRound, type AngleMode } from './mathfn';
+import { deriveeGauss } from './derivee';
 import { ecrireUnite, lireUnite, uniteExpression, type Unite } from '../modele/unites';
 
 export type Kind = 'variable' | 'constante' | 'constanteGlb' | 'parametre';
@@ -234,8 +235,20 @@ export class Workspace {
     this.grandeurs = this.grandeurs.filter((g) => !g.calculee || g.compiled);
   }
 
+  /** Résultats de calculs portant sur toute une colonne (dérivées…), par nœud et par page */
+  private cacheSerie = new Map<Node, Map<number, Float64Array>>();
+
+  private serieCache(n: Node, p: number, calcul: () => Float64Array): Float64Array {
+    let m = this.cacheSerie.get(n);
+    if (!m) this.cacheSerie.set(n, (m = new Map()));
+    let v = m.get(p);
+    if (!v) m.set(p, (v = calcul()));
+    return v;
+  }
+
   /** Calcule toutes les pages. */
   recalcule() {
+    this.cacheSerie.clear();
     const doc = this.doc;
     this.pages = doc.pages.map((p) => {
       const data: PageData = { nmes: p.nmes, vars: new Map(), consts: new Map(), incerts: new Map(), incertsC: new Map() };
@@ -503,15 +516,12 @@ export class Workspace {
         const x = d.vars.get(n.vx!.id);
         const y = d.vars.get(n.vy!.id);
         if (!x || !y) return NaN;
-        const der = (k: number, yy: (j: number) => number) => {
-          const N = d.nmes;
-          if (N < 2) return NaN;
-          if (k <= 0) return (yy(1) - yy(0)) / (x[1] - x[0]);
-          if (k >= N - 1) return (yy(N - 1) - yy(N - 2)) / (x[N - 1] - x[N - 2]);
-          return (yy(k + 1) - yy(k - 1)) / (x[k + 1] - x[k - 1]);
-        };
-        if (n.code === 'DIFF') return der(i, (j) => y[j]);
-        return der(i, (j) => der(j, (m) => y[m]));
+        const col = this.serieCache(n, p, () => {
+          const deg = n.extra[0] ? this.ev(n.extra[0], p, 0) : undefined;
+          const pts = n.extra[1] ? this.ev(n.extra[1], p, 0) : undefined;
+          return deriveeGauss(x.subarray(0, d.nmes), y.subarray(0, d.nmes), n.code === 'DIFF' ? 1 : 2, deg, pts);
+        });
+        return i >= 0 && i < col.length ? col[i] : NaN;
       }
       case 'INTG': {
         const x = d.vars.get(n.vx!.id);

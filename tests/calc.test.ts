@@ -95,3 +95,22 @@ describe.skipIf(!AVEC_EXEMPLES)('calcul des exemples', () => {
     expect(ok).toBeGreaterThan(0);
   });
 });
+
+import { deriveeGauss } from '../src/core/calc/derivee';
+describe('dérivée de Regressi (polynôme glissant)', () => {
+  it('exacte pour un polynôme de degré 2, extrémités comprises', () => {
+    const t = Array.from({ length: 12 }, (_, i) => 1000 + i * 0.37);
+    const y = t.map((v) => 3 * v * v - 2 * v + 1);
+    const d = deriveeGauss(t, y, 1);
+    t.forEach((v, i) => expect(d[i]).toBeCloseTo(6 * v - 2, 4));
+    const d2 = deriveeGauss(t, y, 2);
+    d2.forEach((v) => expect(v).toBeCloseTo(6, 4));
+  });
+  it('ignore les valeurs manquantes', () => {
+    const t = [0, 1, 2, NaN, 4, 5, 6, 7];
+    const y = t.map((v) => 2 * v);
+    const d = deriveeGauss(t, y, 1);
+    expect(Number.isNaN(d[3])).toBe(true);
+    expect(d[5]).toBeCloseTo(2, 10);
+  });
+});

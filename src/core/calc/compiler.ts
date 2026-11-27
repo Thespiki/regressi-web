@@ -342,14 +342,14 @@ export function compile(expression: string, ctx: CompileContext): Compiled {
         const vy = lireGrandeur();
         exigeVirgule();
         const vx = lireGrandeur();
-        if (code === 'DIFF' && isSuite(',')) {
-          // diff(y,x,ordre,N) : options de dérivation, ignorées pour l'instant
-          analyseExpression();
-          exigeVirgule();
-          analyseExpression();
+        const extra: (Node | null)[] = [];
+        if ((code === 'DIFF' || code === 'DIFF2') && isSuite(',')) {
+          // diff(y,x,degré,nombre de points)
+          extra.push(analyseExpression());
+          if (isSuite(',')) extra.push(analyseExpression());
         }
         exigeParF();
-        return { k: 'glb', code, arg: null, vx, vy, extra: [] };
+        return { k: 'glb', code, arg: null, vx, vy, extra };
       }
       case 'INTG' as GlbCode: {
         identSuivant();
