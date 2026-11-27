@@ -7,6 +7,7 @@
   import Statistique from './windows/Statistique.svelte';
   import { ctxParametres } from './contexte.svelte';
   import GrapheEuler from './windows/GrapheEuler.svelte';
+  import Graphe3D from './windows/Graphe3D.svelte';
   import { app, type Fenetre } from './state.svelte';
   import { ICONES } from './icons';
   import { ouvrirFichier, ouvrirFichierDepose, enregistrer } from './files';
@@ -45,7 +46,7 @@
 
   function voir(f: Fenetre) {
     if (!app.doc) return;
-    if (f === 'grandeurs' || f === 'graphe' || f === 'fourier' || f === 'statistique' || f === 'grapheParam' || f === 'grapheEuler') app.fenetre = f;
+    if (f === 'grandeurs' || f === 'graphe' || f === 'fourier' || f === 'statistique' || f === 'grapheParam' || f === 'grapheEuler' || f === 'graphe3D') app.fenetre = f;
     else pasDisponible({ fourier: 'Fourier', statistique: 'Statistique', grapheParam: 'Graphe des paramètres', grapheEuler: 'Graphe Euler', graphe3D: 'Graphe 3D' }[f]);
   }
 
@@ -291,6 +292,8 @@
       <Graphe ctx={ctxParametres} />
     {:else if app.fenetre === 'grapheEuler'}
       <GrapheEuler />
+    {:else if app.fenetre === 'graphe3D'}
+      <Graphe3D />
     {/if}
   </div>
 </div>
