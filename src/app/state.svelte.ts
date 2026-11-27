@@ -4,6 +4,7 @@
 import { newDoc, newGrandeur, newPage, type RegressiDoc } from '../core/model';
 import { Workspace } from '../core/calc/workspace';
 import { readRw3, writeRw3 } from '../core/rw3/document';
+import { Modelisation, type CalculPage } from '../core/modele/modelisation';
 
 export type Fenetre = 'grandeurs' | 'graphe' | 'fourier' | 'statistique' | 'grapheParam' | 'grapheEuler' | 'graphe3D';
 export type OngletGrandeurs = 'parametres' | 'tableau' | 'expressions';
@@ -20,6 +21,16 @@ class AppState {
   modifie = $state(false);
   message = $state<{ texte: string; type: 'info' | 'erreur' } | null>(null);
   memoTexte = $state('');
+  /** Modélisation (fenêtre Graphe) */
+  modele = $state.raw<Modelisation | null>(null);
+  texteModele = $state('');
+  calculModele = $state.raw<CalculPage | null>(null);
+  traceAuto = $state(true);
+  /** Axes du graphe des variables */
+  axeX = $state('');
+  axesY = $state<string[]>([]);
+  /** Volet de modélisation ouvert */
+  voletModele = $state(false);
   /** Handle du fichier ouvert (File System Access API) pour « Enregistrer » sans redemander. */
   fileHandle: FileSystemFileHandle | null = null;
 
@@ -35,6 +46,13 @@ class AppState {
     this.page = 0;
     this.modifie = false;
     this.memoTexte = doc.memoGrandeurs.join('\n');
+    this.modele = new Modelisation(this.ws);
+    this.texteModele = doc.modelisation.join('\n');
+    this.calculModele = null;
+    if (doc.modelisation.some((l) => l.trim() !== '')) {
+      this.modele.compiler();
+      if (this.modele.definie) this.calculModele = this.modele.lancer(0, false);
+    }
     this.fenetre = 'grandeurs';
     this.onglet = this.ws.erreurs.length ? 'expressions' : 'tableau';
     this.version++;
@@ -70,6 +88,7 @@ class AppState {
     this.doc.memoGrandeurs = this.memoTexte.split(/\r?\n/);
     this.ws!.rebuild();
     this.synchroniserVariablesDoc();
+    if (this.modele?.modeles.length || this.modele?.erreurs.length) this.modele.compiler(this.texteModele.split(/\r?\n/));
     this.modifie = true;
     this.version++;
     if (this.ws!.erreurs.length) {
@@ -112,7 +131,40 @@ class AppState {
 
   octetsAEnregistrer(): Uint8Array {
     this.doc!.memoGrandeurs = this.memoTexte.split(/\r?\n/);
+    const lignesModele = this.texteModele.split(/\r?\n/);
+    while (lignesModele.length && lignesModele[lignesModele.length - 1].trim() === '') lignesModele.pop();
+    this.doc!.modelisation = lignesModele;
     return writeRw3(this.doc!);
+  }
+
+  /** Compile le modèle (bouton ✓) ; un modèle linéaire est ajusté aussitôt, comme dans Regressi. */
+  compilerModele() {
+    const m = this.modele;
+    if (!m) return;
+    const lignes = this.texteModele.split(/\r?\n/);
+    m.compiler(lignes);
+    this.modifie = true;
+    if (!m.definie) {
+      this.calculModele = null;
+      this.version++;
+      return;
+    }
+    const lineaire = m.modeles.every((x) => m.estLineaire(x));
+    this.calculModele = m.lancer(this.page, lineaire);
+    this.version++;
+  }
+
+  /** Ajuster (true) ou simple tracé avec les valeurs actuelles des paramètres (false). */
+  lancerModele(ajuste: boolean) {
+    const m = this.modele;
+    if (!m) return;
+    if (!m.definie) {
+      this.compilerModele();
+      if (!m.definie) return;
+    }
+    this.calculModele = m.lancer(this.page, ajuste);
+    if (ajuste) this.modifie = true;
+    this.version++;
   }
 
   info(texte: string, type: 'info' | 'erreur' = 'info') {

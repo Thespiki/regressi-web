@@ -240,7 +240,25 @@ export class Workspace {
     return Number.isFinite(v) ? v : NaN;
   }
 
+  /** Valeurs imposées pendant une évaluation (paramètres en cours d'ajustement, abscisse d'un tracé). */
+  private surcharge: Map<number, number> | null = null;
+
+  /** Évalue en remplaçant certaines grandeurs par des valeurs données. */
+  evaluerAvec(n: Node, p: number, i: number, valeurs: Map<number, number>): number {
+    const avant = this.surcharge;
+    this.surcharge = valeurs;
+    try {
+      return this.evaluer(n, p, i);
+    } finally {
+      this.surcharge = avant;
+    }
+  }
+
   private symVal(id: number, p: number, i: number): number {
+    if (this.surcharge) {
+      const v = this.surcharge.get(id);
+      if (v !== undefined) return v;
+    }
     const d = this.pages[p];
     if (!d) return NaN;
     const col = d.vars.get(id);
