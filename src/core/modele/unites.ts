@@ -180,3 +180,55 @@ export function deduireUnites(expr: Node, attendue: Unite | undefined, connues: 
     if (connues.size === avant) break;
   }
 }
+
+/**
+ * Unité d'une expression (grandeur calculée sans unité indiquée), comme le
+ * fait Regressi pour remplir automatiquement la colonne des unités.
+ * Renvoie undefined si elle ne peut pas être déterminée.
+ */
+export function uniteExpression(n: Node, unites: Map<number, Unite>): Unite | undefined {
+  const u = (x: Node | null): Unite | undefined => (x ? uniteExpression(x, unites) : undefined);
+  const s = (r: { id: number } | null): Unite | undefined => (r ? unites.get(r.id) : undefined);
+  switch (n.k) {
+    case 'num': return new Map();
+    case 'ligne': return new Map();
+    case 'sym': case 'idx': case 'incert': return unites.get(n.s.id);
+    case 'op': {
+      const a = u(n.l), b = u(n.r);
+      switch (n.op) {
+        case '+': case '-':
+          if (a && b && !egales(a, b)) return n.l.k === 'num' ? b : n.r.k === 'num' ? a : undefined;
+          return a ?? b;
+        case '*': return a && b ? produit(a, b) : undefined;
+        case '/': return a && b ? produit(a, b, -1) : undefined;
+        case '^': return a && n.r.k === 'num' ? puissance(a, n.r.v) : a && a.size === 0 ? a : undefined;
+        default: return new Map();
+      }
+    }
+    case 'fn': {
+      const a = u(n.a);
+      switch (n.name) {
+        case 'SQR': return a && puissance(a, 2);
+        case 'SQRT': return a && puissance(a, 0.5);
+        case 'INV': return a && puissance(a, -1);
+        case 'ABS': case 'OPP': case 'INT': case 'ROUND': case 'CEIL': case 'FLOOR': case 'FRAC': case 'RE': case 'IM': return a;
+        case 'SIGN': case 'NOT': return new Map();
+        default: return new Map();
+      }
+    }
+    case 'if': return u(n.p) ?? u(n.n);
+    case 'pw': return u(n.values[0] ?? null) ?? u(n.els);
+    case 'glb':
+      switch (n.code) {
+        case 'MIN': case 'MAX': case 'MOY': case 'SOMME': case 'STDEV': return u(n.arg);
+        case 'EFFTOUT': return new Map();
+        case 'DIFF': { const y = s(n.vy), x = s(n.vx); return y && x ? produit(y, x, -1) : undefined; }
+        case 'DIFF2': { const y = s(n.vy), x = s(n.vx); return y && x ? produit(y, x, -2) : undefined; }
+        case 'INTG': case 'INTGDEF': { const y = u(n.arg), x = s(n.vx); return y && x ? produit(y, x) : undefined; }
+        case 'AIRE': { const y = s(n.vy), x = s(n.vx); return y && x ? produit(y, x) : undefined; }
+        case 'PENTE': { const y = s(n.vy), x = s(n.vx); return y && x ? produit(y, x, -1) : undefined; }
+        case 'ORIGINE': return s(n.vy);
+      }
+      return undefined;
+  }
+}

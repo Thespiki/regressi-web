@@ -31,6 +31,8 @@ class AppState {
   axesY = $state<string[]>([]);
   /** Volet de modélisation ouvert */
   voletModele = $state(false);
+  /** Barres d'incertitude sur le graphe */
+  afficheIncert = $state(false);
   /** Handle du fichier ouvert (File System Access API) pour « Enregistrer » sans redemander. */
   fileHandle: FileSystemFileHandle | null = null;
 

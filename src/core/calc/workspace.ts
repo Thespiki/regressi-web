@@ -6,6 +6,7 @@
 import { GenreCalcul, variablesExp, constantesExp, type RegressiDoc } from '../model';
 import { compile, CompileError, type Compiled, type Genre, type Node, type SymbolRef, isLettre, isCaracGrandeur } from './compiler';
 import { FONCTIONS, delphiRound, type AngleMode } from './mathfn';
+import { ecrireUnite, lireUnite, uniteExpression, type Unite } from '../modele/unites';
 
 export type Kind = 'variable' | 'constante' | 'constanteGlb' | 'parametre';
 
@@ -24,6 +25,11 @@ export interface GrandeurRT {
   colExp: number;
   /** Ligne du mémo qui la définit */
   ligneMemo: number;
+  /** Unité imposée (mémo « _unité » ou saisie), sinon déduite de l'expression */
+  uniteImposee?: boolean;
+  /** Expressions d'incertitude de type A et B (grandeurs expérimentales) */
+  uA?: Compiled | null;
+  uB?: Compiled | null;
 }
 
 export interface MemoErreur {
@@ -37,6 +43,9 @@ export interface PageData {
   nmes: number;
   vars: Map<number, Float64Array>;
   consts: Map<number, number>;
+  /** incertitudes-types (variables : par ligne ; constantes : une valeur) */
+  incerts: Map<number, Float64Array>;
+  incertsC: Map<number, number>;
 }
 
 export class Workspace {
@@ -95,7 +104,34 @@ export class Workspace {
       });
     });
     this.compileMemo();
+    this.compileIncertitudes();
     this.recalcule();
+  }
+
+  /** Expressions d'incertitude des grandeurs expérimentales (CompileIncertitude). */
+  private compileIncertitudes() {
+    const doc = this.doc;
+    const ctx = {
+      resolve: (s: string) => {
+        const r = this.byName(s);
+        return r ? this.symbolOf(r) : undefined;
+      },
+    };
+    const comp = (e: string) => {
+      if (!e || !e.trim()) return null;
+      try {
+        return compile(e, ctx);
+      } catch {
+        return null;
+      }
+    };
+    for (const g of this.grandeurs) {
+      if (g.calculee || g.indexDoc < 0) continue;
+      const src = g.kind === 'variable' ? doc.variables[g.indexDoc] : g.kind === 'constante' ? doc.constantes[g.indexDoc] : undefined;
+      if (!src) continue;
+      g.uA = comp(src.incertA);
+      g.uB = comp(src.incertB);
+    }
   }
 
   private symbolOf(g: GrandeurRT): SymbolRef {
@@ -171,7 +207,20 @@ export class Workspace {
         g.expression = expr;
         g.compiled = compiled;
         g.ligneMemo = n;
-        if (unite) g.unite = unite;
+        if (unite) {
+          g.unite = unite;
+          g.uniteImposee = true;
+        } else {
+          // unité déduite de l'expression (uniteker.pas)
+          const connues = new Map<number, Unite>();
+          for (const x of this.grandeurs) {
+            if (x === g) continue;
+            const u = x.calculee && x.unite === '' ? undefined : lireUnite(x.unite);
+            if (u) connues.set(x.id, u);
+          }
+          const u = uniteExpression(compiled.ast, connues);
+          if (u) g.unite = ecrireUnite(u);
+        }
         g.kind = compiled.genre === 'variable' ? 'variable' : compiled.genre === 'constante' ? 'constante' : 'constanteGlb';
         definies.add(g.id);
       } catch (e) {
@@ -189,7 +238,7 @@ export class Workspace {
   recalcule() {
     const doc = this.doc;
     this.pages = doc.pages.map((p) => {
-      const data: PageData = { nmes: p.nmes, vars: new Map(), consts: new Map() };
+      const data: PageData = { nmes: p.nmes, vars: new Map(), consts: new Map(), incerts: new Map(), incertsC: new Map() };
       for (const g of this.grandeurs) {
         if (g.kind === 'variable' && !g.calculee) {
           const col = g.colExp >= 0 ? p.valeurs[g.colExp] : undefined;
@@ -198,9 +247,43 @@ export class Workspace {
           data.consts.set(g.id, p.constValeurs[g.colExp] ?? NaN);
         } else if (g.kind === 'parametre') {
           data.consts.set(g.id, p.paramValeurs[g.indexDoc] ?? NaN);
+          const u = p.paramIncert[g.indexDoc];
+          if (Number.isFinite(u)) data.incertsC.set(g.id, u);
         }
       }
       return data;
+    });
+    // incertitudes des grandeurs expérimentales
+    this.pages.forEach((data, pi) => {
+      const p = doc.pages[pi];
+      for (const g of this.grandeurs) {
+        if (g.calculee) continue;
+        if (g.kind === 'variable') {
+          const col = new Float64Array(data.nmes).fill(NaN);
+          let ok = false;
+          if (g.uA || g.uB) {
+            for (let i = 0; i < data.nmes; i++) {
+              const a = g.uA ? this.evaluer(g.uA.ast, pi, i) : 0;
+              const b = g.uB ? this.evaluer(g.uB.ast, pi, i) : 0;
+              col[i] = Math.sqrt(a * a + b * b);
+            }
+            ok = true;
+          } else if (g.colExp >= 0 && p.incertVar?.[g.colExp]) {
+            const src = p.incertVar[g.colExp];
+            col.set(src.subarray(0, data.nmes));
+            ok = data.nmes > 0 && Array.from(col.subarray(0, Math.min(data.nmes, 100))).every(Number.isFinite);
+          }
+          if (ok) data.incerts.set(g.id, col);
+        } else if (g.kind === 'constante') {
+          let u = NaN;
+          if (g.uA || g.uB) {
+            const a = g.uA ? this.evaluer(g.uA.ast, pi, 0) : 0;
+            const b = g.uB ? this.evaluer(g.uB.ast, pi, 0) : 0;
+            u = Math.sqrt(a * a + b * b);
+          } else if (g.colExp >= 0) u = p.constIncert?.[g.colExp] ?? NaN;
+          if (Number.isFinite(u)) data.incertsC.set(g.id, u);
+        }
+      }
     });
     this.constGlb.clear();
     const calc = this.grandeurs.filter((g) => g.calculee && g.compiled).sort((a, b) => a.ligneMemo - b.ligneMemo);
@@ -219,8 +302,63 @@ export class Workspace {
         } else if (g.kind === 'constante') {
           d.consts.set(g.id, this.evaluer(g.compiled!.ast, p, 0));
         }
+        this.propagerIncertitude(g, p);
       }
     }
+  }
+
+  /**
+   * Incertitude d'une grandeur calculée par propagation au premier ordre :
+   * u(f)² = Σ (∂f/∂xₖ · u(xₖ))², dérivées partielles numériques.
+   * Comme Regressi, elle n'est définie que si toutes les grandeurs utilisées en ont une.
+   */
+  private propagerIncertitude(g: GrandeurRT, p: number) {
+    const d = this.pages[p];
+    const c = g.compiled!;
+    if (contientSerie(c.ast)) return;
+    const deps = [...c.depend].map((id) => this.grandeurs.find((x) => x.id === id)).filter((x): x is GrandeurRT => !!x && x !== g);
+    const incertDe = (x: GrandeurRT, i: number): number => {
+      const col = d.incerts.get(x.id);
+      if (col) return col[i];
+      const u = d.incertsC.get(x.id);
+      return u === undefined ? NaN : u;
+    };
+    for (const x of deps) if (!d.incerts.has(x.id) && !d.incertsC.has(x.id)) return;
+    const n = g.kind === 'variable' ? d.nmes : 1;
+    const out = new Float64Array(n);
+    const surch = new Map<number, number>();
+    for (let i = 0; i < n; i++) {
+      let s = 0;
+      for (const x of deps) {
+        const u = incertDe(x, i);
+        if (!(u > 0)) continue;
+        const v = this.symVal(x.id, p, i);
+        const h = (Math.abs(v) > 1e-300 ? Math.abs(v) : 1) * 1e-6;
+        surch.clear();
+        surch.set(x.id, v + h);
+        const fp = this.evaluerAvec(c.ast, p, i, surch);
+        surch.set(x.id, v - h);
+        const fm = this.evaluerAvec(c.ast, p, i, surch);
+        const der = (fp - fm) / (2 * h);
+        s += (der * u) ** 2;
+      }
+      out[i] = Math.sqrt(s);
+    }
+    if (g.kind === 'variable') d.incerts.set(g.id, out);
+    else d.incertsC.set(g.id, out[0]);
+  }
+
+  /** Incertitude-type de la grandeur g à la ligne i (NaN si non définie) */
+  incertitude(p: number, g: GrandeurRT, i = 0): number {
+    const d = this.pages[p];
+    if (!d) return NaN;
+    const col = d.incerts.get(g.id);
+    if (col) return col[i] ?? NaN;
+    return d.incertsC.get(g.id) ?? NaN;
+  }
+
+  colonneIncertitude(p: number, g: GrandeurRT): Float64Array | undefined {
+    return this.pages[p]?.incerts.get(g.id);
   }
 
   /** Valeur d'une grandeur (colonne pour une variable, nombre sinon) */
@@ -325,8 +463,12 @@ export class Workspace {
         if (page < 0 || page >= this.pages.length) return NaN;
         return this.symVal(n.s.id, page, 0);
       }
-      case 'incert':
-        return NaN; // incertitudes : à venir
+      case 'incert': {
+        const d = this.pages[p];
+        const col = d?.incerts.get(n.s.id);
+        if (col) return i >= 0 && i < col.length ? col[i] : NaN;
+        return d?.incertsC.get(n.s.id) ?? NaN;
+      }
       case 'glb':
         return this.evGlb(n, p, i);
     }
@@ -431,4 +573,16 @@ function nomCorrect(s: string): boolean {
   if (['j', 'π', 'Π', 'pi', 'Pi'].includes(s)) return false;
   if (s.toUpperCase() in FONCTIONS) return false;
   return Array.from(s).every((c) => isCaracGrandeur(c));
+}
+
+/** Vrai si l'expression utilise plusieurs lignes (fonctions globales, indices) : pas de propagation simple. */
+function contientSerie(n: Node): boolean {
+  switch (n.k) {
+    case 'glb': case 'idx': case 'ligne': return true;
+    case 'op': return contientSerie(n.l) || contientSerie(n.r);
+    case 'fn': return contientSerie(n.a);
+    case 'if': return contientSerie(n.t) || contientSerie(n.p) || contientSerie(n.n);
+    case 'pw': return n.tests.some(contientSerie) || n.values.some(contientSerie) || contientSerie(n.els);
+    default: return false;
+  }
 }

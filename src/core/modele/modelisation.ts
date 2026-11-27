@@ -505,10 +505,7 @@ export class Modelisation {
   }
 
   private incertitudes(p: number, g: GrandeurRT): Float64Array | undefined {
-    const page = this.doc.pages[p];
-    if (g.colExp < 0) return undefined;
-    const u = page.incertVar?.[g.colExp];
-    return u && u.length ? Float64Array.from(u) : undefined;
+    return this.ws.colonneIncertitude(p, g);
   }
 
   private majTheorique(calcul: CalculPage, p: number) {

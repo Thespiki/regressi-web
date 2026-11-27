@@ -12,6 +12,9 @@ export interface Courbe {
   points: boolean;
   ligne: boolean;
   nomY: string;
+  /** incertitudes-types : barres d'incertitude (affichées si présentes) */
+  ux?: Float64Array;
+  uy?: Float64Array;
 }
 
 export interface Axes {
@@ -200,6 +203,32 @@ export function dessiner(ctx: CanvasRenderingContext2D, largeur: number, hauteur
         ctx.lineTo(ex + 4, ey);
         ctx.moveTo(ex, ey - 4);
         ctx.lineTo(ex, ey + 4);
+      }
+      ctx.stroke();
+    }
+    if (c.ux || c.uy) {
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let i = 0; i < c.x.length; i++) {
+        const X = c.x[i];
+        const Y = c.y[i];
+        if (!Number.isFinite(X) || !Number.isFinite(Y)) continue;
+        const ex = versEcranX(X);
+        const ey = versEcranY(Y);
+        const dx = c.ux?.[i];
+        const dy = c.uy?.[i];
+        if (dx && dx > 0) {
+          const a = versEcranX(X - dx), b = versEcranX(X + dx);
+          ctx.moveTo(a, ey); ctx.lineTo(b, ey);
+          ctx.moveTo(a, ey - 2); ctx.lineTo(a, ey + 2);
+          ctx.moveTo(b, ey - 2); ctx.lineTo(b, ey + 2);
+        }
+        if (dy && dy > 0) {
+          const a = versEcranY(Y - dy), b = versEcranY(Y + dy);
+          ctx.moveTo(ex, a); ctx.lineTo(ex, b);
+          ctx.moveTo(ex - 2, a); ctx.lineTo(ex + 2, a);
+          ctx.moveTo(ex - 2, b); ctx.lineTo(ex + 2, b);
+        }
       }
       ctx.stroke();
     }

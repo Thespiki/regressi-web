@@ -63,6 +63,8 @@
         const couleursInit = ['#000', '#00f', '#f00', '#800080', '#008000', '#000080'];
         out.push({
           x, y, nomY: ny,
+          ux: app.afficheIncert ? ws.colonneIncertitude(app.page, gx!) : undefined,
+          uy: app.afficheIncert && gy ? ws.colonneIncertitude(app.page, gy) : undefined,
           couleur: c ? couleurDelphi(c.couleur) : couleursInit[k % couleursInit.length],
           points: c ? (c.trace & 1) !== 0 || c.trace === 0 : true,
           ligne: c ? c.ligne || (c.trace & 2) !== 0 : false,
@@ -260,7 +262,12 @@
         <button class="bouton" onclick={() => pasDisponible('Outils')}>{@html ICONES.outils}Outils</button>
         <button class="bouton" class:actif={app.voletModele} onclick={() => (app.voletModele = !app.voletModele)}>{@html ICONES.modele}Modél.</button>
         <button class="bouton" onclick={() => (choixX = !choixX)}>{@html ICONES.coord}Coord.</button>
-        <button class="bouton" onclick={() => pasDisponible('Incertitudes')}>{@html ICONES.incert}Incert.</button>
+        <button class="bouton" class:actif={app.afficheIncert} title="Afficher les incertitudes" onclick={() => {
+          const ws = app.ws;
+          const ok = ws && [app.axeX, ...app.axesY].some((n) => { const g = ws.byName(n); return g && ws.colonneIncertitude(app.page, g); });
+          if (!ok && !app.afficheIncert) app.info('Incertitudes non définies', 'erreur');
+          else app.afficheIncert = !app.afficheIncert;
+        }}>{@html ICONES.incert}Incert.</button>
         <span class="sep"></span>
         <button class="bouton" onclick={() => app.version++}>{@html ICONES.auto}Auto</button>
         <button class="bouton" onclick={() => pasDisponible('Loupe')}>{@html ICONES.loupe}Loupe</button>
