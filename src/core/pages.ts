@@ -277,3 +277,84 @@ export function importerTraitements(memo: string[], modele: string[], autre: Reg
     modele: autre.modelisation.some((l) => l.trim()) ? autre.modelisation : modele,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Fenêtre Grandeurs : opérations sur le tableau (valeurs.pas, supprdlg.pas)
+
+/** Supprime les lignes debut..fin (incluses) d'une page (Tpage.SupprimeLignes) */
+export function supprimerLignes(p: Page, debut: number, fin: number): void {
+  debut = Math.max(0, debut);
+  fin = Math.min(p.nmes - 1, fin);
+  if (fin < debut) return;
+  const n = fin - debut + 1;
+  const garde = (c: Float64Array) => {
+    const out = new Float64Array(p.nmes - n);
+    out.set(c.subarray(0, debut));
+    out.set(c.subarray(fin + 1, p.nmes), debut);
+    return out;
+  };
+  p.valeurs = p.valeurs.map(garde);
+  if (p.incertVar) p.incertVar = p.incertVar.map(garde);
+  p.texteVar = p.texteVar.map((t) => t.filter((_, i) => i < debut || i > fin));
+  p.nmes -= n;
+}
+
+/** Réordonne les lignes d'une page selon les valeurs croissantes de cle (NaN à la fin) */
+export function trierLignesPage(p: Page, cle: ArrayLike<number>): void {
+  const ordre = Array.from({ length: p.nmes }, (_, i) => i);
+  const v = (i: number) => (Number.isFinite(cle[i]) ? cle[i] : Infinity);
+  ordre.sort((a, b) => v(a) - v(b) || a - b);
+  const reordonne = (c: Float64Array) => {
+    const out = new Float64Array(c.length).fill(NaN);
+    ordre.forEach((k, i) => (out[i] = c[k]));
+    return out;
+  };
+  p.valeurs = p.valeurs.map(reordonne);
+  if (p.incertVar) p.incertVar = p.incertVar.map(reordonne);
+  p.texteVar = p.texteVar.map((t) => (t.length ? ordre.map((k) => t[k] ?? '') : t));
+}
+
+/** Échange deux variables expérimentales (ordre des colonnes et du document) */
+export function permuterVariablesExp(doc: RegressiDoc, a: number, b: number): void {
+  if (a === b) return;
+  const exp = variablesExp(doc);
+  const ia = doc.variables.indexOf(exp[a]);
+  const ib = doc.variables.indexOf(exp[b]);
+  [doc.variables[ia], doc.variables[ib]] = [doc.variables[ib], doc.variables[ia]];
+  for (const p of doc.pages) {
+    [p.valeurs[a], p.valeurs[b]] = [p.valeurs[b], p.valeurs[a]];
+    if (p.incertVar) [p.incertVar[a], p.incertVar[b]] = [p.incertVar[b], p.incertVar[a]];
+  }
+}
+
+/** Continuité (oPhase) : supprime les sauts de 2π (360° en degré) d'une variable expérimentale */
+export function rendreContinue(doc: RegressiDoc, col: number, deuxPi: number): void {
+  for (const p of doc.pages) {
+    const v = p.valeurs[col];
+    for (let i = 1; i < p.nmes; i++) {
+      if (Number.isFinite(v[i]) && Number.isFinite(v[i - 1])) v[i] -= Math.round((v[i] - v[i - 1]) / deuxPi) * deuxPi;
+    }
+  }
+}
+
+/** Ajoute une constante expérimentale (valeur NaN sur chaque page) ; renvoie son indice */
+export function ajouterConstanteExp(doc: RegressiDoc, nom: string, unite = ''): number {
+  doc.constantes.push({ ...newGrandeur(nom), unite });
+  for (const p of doc.pages) {
+    p.constValeurs.push(NaN);
+    p.constIncert?.push(NaN);
+  }
+  return constantesExp(doc).length - 1;
+}
+
+/** Supprime une constante expérimentale et ses valeurs */
+export function supprimerConstanteExp(doc: RegressiDoc, nom: string): void {
+  const exp = constantesExp(doc);
+  const k = exp.findIndex((c) => c.nom === nom);
+  if (k < 0) return;
+  doc.constantes = doc.constantes.filter((c) => c !== exp[k]);
+  for (const p of doc.pages) {
+    p.constValeurs.splice(k, 1);
+    p.constIncert?.splice(k, 1);
+  }
+}

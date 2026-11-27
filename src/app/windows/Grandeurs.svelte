@@ -3,12 +3,22 @@
   import { app } from '../state.svelte';
   import { ICONES } from '../icons';
   import { formatNombre, lireNombre } from '../format';
-  import { pasDisponible } from '../actions';
+  import NouvelleGrandeur from '../NouvelleGrandeur.svelte';
 
-  let edition = $state<{ col: number; ligne: number; texte: string } | null>(null);
+  type Edition = { col: number; ligne: number; texte: string; incert: boolean };
+  let edition = $state<Edition | null>(null);
   let selection = $state<{ col: number; ligne: number } | null>(null);
+  /** Lignes sélectionnées (Maj+clic) pour « Sup. ligne » */
+  let ancre = $state<number | null>(null);
   let categorie = $state('Grandeurs');
   let memoEl: HTMLTextAreaElement | undefined = $state();
+  /** Bouton « Incertitudes » enfoncé : colonnes u(x) */
+  let voirIncert = $state(false);
+  let dialogueAjout = $state<'variable' | 'constante' | 'calculee' | null>(null);
+  /** Choix d'une grandeur pour Trier, Sup. colonne, Continuité (supprdlg.pas) */
+  let choix = $state<{ titre: string; note: string; noms: string[]; nom: string; action: (n: string) => void } | null>(null);
+  /** Edition d'une constante expérimentale (onglet Paramètres) */
+  let editionConst = $state<{ page: number; col: number; texte: string; incert: boolean } | null>(null);
 
   const vue = $derived.by(() => {
     app.version;
@@ -19,17 +29,32 @@
     return { vars, nmes, consts: ws.constantes, params: ws.parametres };
   });
 
+  const plage = $derived.by(() => {
+    if (!selection) return null;
+    const a = ancre ?? selection.ligne;
+    return { debut: Math.min(a, selection.ligne), fin: Math.max(a, selection.ligne) };
+  });
+
   function valeur(gid: number, i: number): number {
     const col = app.ws!.pages[app.page]?.vars.get(gid);
     return col ? col[i] : NaN;
   }
 
-  function commencerEdition(col: number, ligne: number, exp: boolean) {
+  function choisirCellule(e: MouseEvent, col: number, ligne: number, editable: boolean, incert: boolean) {
+    if (e.shiftKey && selection) {
+      selection = { col, ligne };
+      return;
+    }
+    ancre = null;
+    commencerEdition(col, ligne, editable, incert);
+  }
+
+  function commencerEdition(col: number, ligne: number, editable: boolean, incert = false) {
     selection = { col, ligne };
-    if (!exp) return;
+    if (!editable) return;
     const g = vue!.vars[col];
-    const v = ligne < vue!.nmes ? valeur(g.id, ligne) : NaN;
-    edition = { col, ligne, texte: Number.isNaN(v) ? '' : String(v).replace('.', ',') };
+    const v = ligne < vue!.nmes ? (incert ? app.ws!.incertitude(app.page, g, ligne) : valeur(g.id, ligne)) : NaN;
+    edition = { col, ligne, texte: Number.isNaN(v) ? '' : String(v).replace('.', ','), incert };
   }
 
   function validerEdition(suivant: 'bas' | 'droite' | null) {
@@ -40,13 +65,15 @@
       app.info('Nombre incorrect', 'erreur');
       return;
     }
-    const { col, ligne } = edition;
-    app.setValeur(app.page, g.colExp, ligne, v);
+    const { col, ligne, incert } = edition;
     edition = null;
-    if (suivant === 'bas') commencerEdition(col, ligne + 1, true);
+    if (incert) {
+      if (ligne < vue!.nmes) app.setIncertitude(app.page, g.colExp, ligne, v);
+    } else app.setValeur(app.page, g.colExp, ligne, v);
+    if (suivant === 'bas') commencerEdition(col, ligne + 1, true, incert);
     else if (suivant === 'droite') {
       const next = vue!.vars.findIndex((x, k) => k > col && !x.calculee);
-      if (next >= 0) commencerEdition(next, ligne, true);
+      if (next >= 0) commencerEdition(next, ligne, true, incert);
     }
   }
 
@@ -58,6 +85,16 @@
       e.preventDefault();
       validerEdition('droite');
     } else if (e.key === 'Escape') edition = null;
+  }
+
+  function validerConst() {
+    if (!editionConst) return;
+    const t = editionConst.texte.trim();
+    const v = t === '' ? NaN : lireNombre(t);
+    if (t !== '' && Number.isNaN(v)) return app.info('Nombre incorrect', 'erreur');
+    const { page, col, incert } = editionConst;
+    editionConst = null;
+    app.setConstante(page, col, v, incert);
   }
 
   function focus(el: HTMLInputElement) {
@@ -82,6 +119,58 @@
       e.preventDefault();
       app.miseAJour();
     }
+  }
+
+  /** Grandeur de la colonne sélectionnée (nom par défaut des dialogues) */
+  const nomCourant = () => (selection && vue ? vue.vars[selection.col]?.nom : undefined) ?? vue?.vars[0]?.nom ?? '';
+
+  function trier() {
+    const noms = vue!.vars.map((g) => g.nom);
+    choix = {
+      titre: 'Trier les données', note: 'Les lignes de toutes les pages sont rangées par valeurs croissantes de :',
+      noms, nom: noms.includes(nomCourant()) ? nomCourant() : noms[0], action: (n) => app.trierLignes(n),
+    };
+  }
+  function supprimerColonne() {
+    const noms = vue!.vars.filter((g) => !g.calculee).map((g) => g.nom);
+    if (!noms.length) return app.info('Pas de grandeur expérimentale', 'erreur');
+    choix = {
+      titre: 'Supprimer une grandeur', note: 'Grandeur expérimentale à supprimer (les grandeurs calculées s\'effacent dans l\'onglet Expressions) :',
+      noms, nom: noms.includes(nomCourant()) ? nomCourant() : noms[0], action: (n) => app.supprimerGrandeur(n),
+    };
+  }
+  function continuite() {
+    const noms = vue!.vars.map((g) => g.nom);
+    choix = {
+      titre: 'Continuité', note: `Supprime les sauts de ${app.doc?.angleEnDegre ? '360°' : '2π'} d'un angle (une grandeur calculée donne une nouvelle grandeur phaseC) :`,
+      noms, nom: noms.includes(nomCourant()) ? nomCourant() : noms[noms.length - 1], action: (n) => app.rendreContinu(n),
+    };
+  }
+  function supprimerLignes() {
+    if (!plage || plage.debut >= vue!.nmes) return app.info('Sélectionnez les lignes à supprimer (Maj+clic pour plusieurs)', 'erreur');
+    const fin = Math.min(plage.fin, vue!.nmes - 1);
+    const n = fin - plage.debut + 1;
+    if (!confirm(n > 1 ? `Supprimer les lignes ${plage.debut} à ${fin} ?` : `Supprimer la ligne ${plage.debut} ?`)) return;
+    app.supprimerLignesPage(plage.debut, fin);
+    selection = null;
+    ancre = null;
+  }
+  function supprimerParametre() {
+    const noms = vue!.consts.filter((g) => !g.calculee).map((g) => g.nom);
+    if (!noms.length) return app.info('Pas de paramètre expérimental', 'erreur');
+    choix = { titre: 'Supprimer un paramètre', note: 'Paramètre expérimental à supprimer :', noms, nom: noms[0], action: (n) => app.supprimerGrandeur(n) };
+  }
+  function trierPages() {
+    const noms = [...vue!.consts, ...vue!.params].map((g) => g.nom);
+    if (!noms.length) return app.info('Pas de paramètre pour trier les pages', 'erreur');
+    choix = { titre: 'Trier les pages', note: 'Pages rangées par valeurs croissantes de :', noms, nom: noms[0], action: (n) => app.trierLesPages(n) };
+  }
+  function basculerAngle() {
+    if (!app.doc) return;
+    if (!confirm(app.doc.angleEnDegre ? 'Passer les angles en radians ?' : 'Passer les angles en degrés ?')) return;
+    app.doc.angleEnDegre = !app.doc.angleEnDegre;
+    app.miseAJour();
+    app.info(app.doc.angleEnDegre ? 'Angles en degrés' : 'Angles en radians');
   }
 
   const listeCategorie = $derived.by(() => {
@@ -132,18 +221,18 @@
 
   {#if app.onglet === 'tableau'}
     <div class="boutons">
-      <button class="bouton" onclick={() => pasDisponible('Trier')}>{@html ICONES.trier}Trier</button>
-      <button class="bouton" onclick={() => pasDisponible('Ajouter une grandeur')}>{@html ICONES.ajouter}Ajouter</button>
-      <button class="bouton" onclick={() => pasDisponible('Supprimer une colonne')}>{@html ICONES.supcol}Sup. colonne</button>
-      <button class="bouton" onclick={() => pasDisponible('Supprimer une ligne')}>{@html ICONES.supligne}Sup. ligne</button>
-      <button class="bouton" onclick={() => pasDisponible('Ajouter page')}>{@html ICONES.ajoutpage}Ajouter page</button>
+      <button class="bouton" title="Trier les données selon une variable" onclick={trier}>{@html ICONES.trier}Trier</button>
+      <button class="bouton" title="Créer grandeur" onclick={() => (dialogueAjout = 'variable')}>{@html ICONES.ajouter}Ajouter</button>
+      <button class="bouton" title="Supprimer la grandeur expérimentale courante" onclick={supprimerColonne}>{@html ICONES.supcol}Sup. colonne</button>
+      <button class="bouton" title="Suppression des lignes sélectionnées (Maj+clic pour en sélectionner plusieurs)" onclick={supprimerLignes}>{@html ICONES.supligne}Sup. ligne</button>
+      <button class="bouton" title="Ajouter une page vierge" onclick={() => app.nouvellePageVierge()}>{@html ICONES.ajoutpage}Ajouter page</button>
       <span class="sep"></span>
-      <button class="bouton" onclick={() => pasDisponible('Incertitudes')}>{@html ICONES.incertitudes}Incertitudes</button>
+      <button class="bouton" class:actif={voirIncert} title="Affiche, si enfoncé, l'incertitude-type des variables" onclick={() => (voirIncert = !voirIncert)}>{@html ICONES.incertitudes}Incertitudes</button>
       <button class="bouton" onclick={() => window.print()}>{@html ICONES.imprimer}Imprimer</button>
       <button class="bouton" onclick={copierTableau}>{@html ICONES.copier}Copier</button>
-      <button class="bouton" onclick={() => pasDisponible('Continuité')}>{@html ICONES.continuite}Continuité</button>
-      <button class="bouton" onclick={() => pasDisponible('Angles')}>{@html ICONES.angle}Angles</button>
-      <button class="bouton" onclick={() => pasDisponible('Préfixe SI')}>{@html ICONES.prefixe}Préfixe SI</button>
+      <button class="bouton" title="Rend continue une variable par un modulo 360° (2π)" onclick={continuite}>{@html ICONES.continuite}Continuité</button>
+      <button class="bouton" title="Supprime toutes les données de la page courante" onclick={() => confirm('Supprimer toutes les données de la page ?') && app.viderPage()}>{@html ICONES.supligne}RàZ</button>
+      <button class="bouton" title={app.doc?.angleEnDegre ? "Angles en degrés (cliquer pour passer en radians)" : "Angles en radians (cliquer pour passer en degrés)"} onclick={basculerAngle}>{@html ICONES.angle}Angles</button>
     </div>
     {#if vue}
       <div class="grille-zone">
@@ -151,34 +240,55 @@
           <thead>
             <tr class="noms">
               <th class="idx">i</th>
-              {#each vue.vars as g}<th title={g.calculee ? `${g.nom} = ${g.expression}` : 'Grandeur expérimentale'}>{g.nom}</th>{/each}
+              {#each vue.vars as g, c}
+                <th class:colsel={selection?.col === c} title={g.calculee ? `${g.nom} = ${g.expression}` : 'Grandeur expérimentale'}>{g.nom}</th>
+                {#if voirIncert}<th class="incert">u({g.nom})</th>{/if}
+              {/each}
             </tr>
             <tr class="unites">
               <th class="idx"></th>
-              {#each vue.vars as g}<th>{g.unite}</th>{/each}
+              {#each vue.vars as g}
+                <th>{g.unite}</th>
+                {#if voirIncert}<th class="incert">{g.unite}</th>{/if}
+              {/each}
             </tr>
           </thead>
           <tbody>
             {#each Array.from({ length: vue.nmes + 1 }) as _, i}
-              <tr>
-                <td class="idx">{i < vue.nmes ? i : ''}</td>
+              <tr class:lignesel={plage && ancre !== null && i >= plage.debut && i <= plage.fin}>
+                <td
+                  class="idx"
+                  onclick={(e) => {
+                    if (!(e.shiftKey && ancre !== null)) ancre = i;
+                    selection = { col: selection?.col ?? 0, ligne: i };
+                  }}
+                >{i < vue.nmes ? i : ''}</td>
                 {#each vue.vars as g, c}
                   <td
                     class={g.calculee ? 'calc' : 'exp'}
                     class:sel={selection?.col === c && selection?.ligne === i}
-                    onclick={() => commencerEdition(c, i, !g.calculee)}
+                    onclick={(e) => {
+                      if (e.shiftKey && selection) {
+                        if (ancre === null) ancre = selection.ligne;
+                        selection = { col: c, ligne: i };
+                      } else choisirCellule(e, c, i, !g.calculee, false);
+                    }}
                   >
-                    {#if edition && edition.col === c && edition.ligne === i}
-                      <input
-                        bind:value={edition.texte}
-                        onkeydown={toucheEdition}
-                        onblur={() => validerEdition(null)}
-                        use:focus
-                      />
+                    {#if edition && !edition.incert && edition.col === c && edition.ligne === i}
+                      <input bind:value={edition.texte} onkeydown={toucheEdition} onblur={() => validerEdition(null)} use:focus />
                     {:else if i < vue.nmes}
                       {formatNombre(valeur(g.id, i))}
                     {/if}
                   </td>
+                  {#if voirIncert}
+                    <td class="incert" onclick={(e) => choisirCellule(e, c, i, !g.calculee && i < vue.nmes, true)}>
+                      {#if edition && edition.incert && edition.col === c && edition.ligne === i}
+                        <input bind:value={edition.texte} onkeydown={toucheEdition} onblur={() => validerEdition(null)} use:focus />
+                      {:else if i < vue.nmes}
+                        {formatNombre(app.ws!.incertitude(app.page, g, i))}
+                      {/if}
+                    </td>
+                  {/if}
                 {/each}
               </tr>
             {/each}
@@ -188,13 +298,12 @@
     {/if}
   {:else if app.onglet === 'expressions'}
     <div class="boutons">
-      <button class="bouton" onclick={() => inserer('\nnouvelle=')}>{@html ICONES.ajouter}Ajouter</button>
+      <button class="bouton" title="Créer grandeur" onclick={() => (dialogueAjout = 'calculee')}>{@html ICONES.ajouter}Ajouter</button>
       <button class="bouton" onclick={() => app.miseAJour()} title="Raccourci : F2 ou Entrée du pavé numérique">{@html ICONES.syntaxe}Syntaxe</button>
       <button class="bouton" onclick={() => app.miseAJour()} title="Calcule les grandeurs créées ou modifiées (raccourci : F2 ou Enter pavé numérique)">{@html ICONES.majour}Mise à jour</button>
       <button class="bouton" onclick={() => window.print()}>{@html ICONES.imprimer}Imprimer</button>
       <button class="bouton" onclick={() => navigator.clipboard?.writeText(app.memoTexte)}>{@html ICONES.copier}Copier</button>
-      <button class="bouton" onclick={basculerAngle}>{@html ICONES.angle}{app.doc?.angleEnDegre ? 'Degré' : 'Angle'}</button>
-      <button class="bouton" onclick={() => pasDisponible('Préfixe')}>{@html ICONES.prefixe}Préfixe</button>
+      <button class="bouton" onclick={basculerAngle}>{@html ICONES.angle}Angles</button>
     </div>
     <div class="expressions">
       <div class="panneau-gauche">
@@ -228,29 +337,94 @@
     </div>
   {:else}
     <div class="boutons">
-      <button class="bouton" onclick={() => pasDisponible('Ajouter un paramètre')}>{@html ICONES.ajouter}Ajouter</button>
+      <button class="bouton" title="Trier les pages selon la valeur des paramètres" onclick={trierPages}>{@html ICONES.trier}Trier</button>
+      <button class="bouton" title="Créer grandeur" onclick={() => (dialogueAjout = 'constante')}>{@html ICONES.ajouter}Ajouter</button>
+      <button class="bouton" title="Supprimer un paramètre expérimental" onclick={supprimerParametre}>{@html ICONES.supcol}Supprimer</button>
+      <button class="bouton" class:actif={voirIncert} onclick={() => (voirIncert = !voirIncert)}>{@html ICONES.incertitudes}Incertitudes</button>
       <button class="bouton" onclick={() => window.print()}>{@html ICONES.imprimer}Imprimer</button>
+      <button class="bouton" onclick={copierParametres}>{@html ICONES.copier}Copier</button>
     </div>
     {#if vue}
       <div class="grille-zone">
         <table class="grille">
           <thead>
-            <tr class="noms"><th class="idx">Page</th>{#each [...vue.consts, ...vue.params] as g}<th>{g.nom}</th>{/each}</tr>
-            <tr class="unites"><th class="idx"></th>{#each [...vue.consts, ...vue.params] as g}<th>{g.unite}</th>{/each}</tr>
+            <tr class="noms">
+              <th class="idx">Page</th>
+              {#each [...vue.consts, ...vue.params] as g}
+                <th title={g.calculee ? `${g.nom} = ${g.expression}` : g.kind === 'parametre' ? 'Paramètre de modélisation' : 'Paramètre expérimental'}>{g.nom}</th>
+                {#if voirIncert}<th class="incert">u({g.nom})</th>{/if}
+              {/each}
+            </tr>
+            <tr class="unites">
+              <th class="idx"></th>
+              {#each [...vue.consts, ...vue.params] as g}<th>{g.unite}</th>{#if voirIncert}<th class="incert">{g.unite}</th>{/if}{/each}
+            </tr>
           </thead>
           <tbody>
             {#each app.ws!.pages as _, p}
               <tr>
-                <td class="idx">{p + 1}</td>
-                {#each [...vue.consts, ...vue.params] as g}<td>{formatNombre(app.ws!.valeur(p, g))}</td>{/each}
+                <td class="idx" class:pagecour={p === app.page} onclick={() => (app.page = p)}>{p + 1}</td>
+                {#each [...vue.consts, ...vue.params] as g}
+                  {@const exp = g.kind === 'constante' && !g.calculee}
+                  <td class={exp ? 'exp' : 'calc'} onclick={() => exp && (editionConst = { page: p, col: g.colExp, incert: false, texte: Number.isFinite(app.ws!.valeur(p, g)) ? String(app.ws!.valeur(p, g)).replace('.', ',') : '' })}>
+                    {#if editionConst && !editionConst.incert && editionConst.page === p && editionConst.col === g.colExp && exp}
+                      <input bind:value={editionConst.texte} onkeydown={(e) => (e.key === 'Enter' ? validerConst() : e.key === 'Escape' && (editionConst = null))} onblur={validerConst} use:focus />
+                    {:else}
+                      {formatNombre(app.ws!.valeur(p, g))}
+                    {/if}
+                  </td>
+                  {#if voirIncert}
+                    <td class="incert" onclick={() => exp && (editionConst = { page: p, col: g.colExp, incert: true, texte: Number.isFinite(app.ws!.incertitude(p, g)) ? String(app.ws!.incertitude(p, g)).replace('.', ',') : '' })}>
+                      {#if editionConst && editionConst.incert && editionConst.page === p && editionConst.col === g.colExp && exp}
+                        <input bind:value={editionConst.texte} onkeydown={(e) => (e.key === 'Enter' ? validerConst() : e.key === 'Escape' && (editionConst = null))} onblur={validerConst} use:focus />
+                      {:else}
+                        {formatNombre(app.ws!.incertitude(p, g))}
+                      {/if}
+                    </td>
+                  {/if}
+                {/each}
               </tr>
             {/each}
           </tbody>
         </table>
+        {#if vue.consts.length === 0 && vue.params.length === 0}
+          <p class="note vide">Pas de paramètre. « Ajouter » crée un paramètre expérimental (une valeur par page).</p>
+        {/if}
       </div>
     {/if}
   {/if}
 </div>
+
+{#if dialogueAjout}
+  <NouvelleGrandeur genreInitial={dialogueAjout} fermer={() => (dialogueAjout = null)} />
+{/if}
+
+{#if choix}
+  <div class="voile" role="presentation">
+    <div class="dialogue" role="dialog" aria-label={choix.titre}>
+      <div class="titre">{choix.titre}</div>
+      <div class="corps">
+        <div class="note">{choix.note}</div>
+        <select bind:value={choix.nom} size={Math.min(8, Math.max(2, choix.noms.length))}>
+          {#each choix.noms as n}<option>{n}</option>{/each}
+        </select>
+      </div>
+      <div class="pied">
+        <button onclick={() => { const c = choix!; choix = null; c.action(c.nom); }}>OK</button>
+        <button onclick={() => (choix = null)}>Annuler</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+<style>
+  .incert { color: #555; font-style: italic; }
+  th.colsel { background: #cfe0f5; }
+  tr.lignesel td { background: #dbe8f8; }
+  td.pagecour { font-weight: bold; }
+  .vide { padding: 8px; }
+  select[size] { min-width: 180px; }
+</style>
 
 <script lang="ts" module>
   import { app as appM } from '../state.svelte';
@@ -267,10 +441,13 @@
     appM.info('Tableau copié dans le presse-papiers');
   }
 
-  function basculerAngle() {
-    if (!appM.doc) return;
-    appM.doc.angleEnDegre = !appM.doc.angleEnDegre;
-    appM.miseAJour();
-    appM.info(appM.doc.angleEnDegre ? 'Angles en degrés' : 'Angles en radians');
+  function copierParametres() {
+    const ws = appM.ws;
+    if (!ws) return;
+    const gs = [...ws.constantes, ...ws.parametres];
+    const lignes = [['Page', ...gs.map((g) => g.nom)].join('\t'), ['', ...gs.map((g) => g.unite)].join('\t')];
+    ws.pages.forEach((_, p) => lignes.push([String(p + 1), ...gs.map((g) => fmt(ws.valeur(p, g), 10))].join('\t')));
+    navigator.clipboard?.writeText(lignes.join('\n'));
+    appM.info('Tableau des paramètres copié dans le presse-papiers');
   }
 </script>

@@ -3,7 +3,7 @@
  */
 import { newDoc, newGrandeur, newPage, type Page, type RegressiDoc } from '../core/model';
 import {
-  ajouterPage, distribuerPages, fusionnerDocument, grouperColonnes, importerTraitements, grouperPages, pageDepuisColonnes, pageVierge, recopierPage, reechantillonnerPage, supprimerPage, trierPages,
+  ajouterConstanteExp, ajouterPage, ajouterVariableExp, distribuerPages, permuterVariablesExp, rendreContinue, supprimerConstanteExp, supprimerLignes, supprimerVariableExp, trierLignesPage, fusionnerDocument, grouperColonnes, importerTraitements, grouperPages, pageDepuisColonnes, pageVierge, recopierPage, reechantillonnerPage, supprimerPage, trierPages,
 } from '../core/pages';
 import { colonnesPourDocument, documentDepuisTableau, lireTableau } from '../core/io/texte';
 import { Workspace } from '../core/calc/workspace';
@@ -218,11 +218,27 @@ class AppState {
       return;
     }
     this.pageSupprimee = { page: p, indice: k };
+    this.annulation = null;
     this.pagesModifiees(k);
     this.info(`Page ${k + 1} supprimée (Edition > Annuler suppression pour la rétablir)`);
   }
 
   annulerSuppression() {
+    const a = this.annulation;
+    if (a && this.doc) {
+      this.annulation = null;
+      const { doc } = readRw3(a.octets);
+      const f = this.fenetre, o = this.onglet, nom = this.nomFichier, h = this.fileHandle;
+      const memoEtait = this.message;
+      this.charger(doc, nom);
+      this.fenetre = f;
+      this.onglet = o;
+      this.fileHandle = h;
+      this.page = Math.min(a.page, doc.pages.length - 1);
+      this.modifie = true;
+      if (!memoEtait || memoEtait.type !== 'erreur') this.message = null;
+      return;
+    }
     const s = this.pageSupprimee;
     if (!this.doc || !s) {
       this.info('Rien à rétablir', 'erreur');
@@ -341,6 +357,199 @@ class AppState {
     } catch {
       /* sans conséquence */
     }
+  }
+
+  // -------------------------------------------------------------------------
+  // Fenêtre Grandeurs : boutons du tableau et des paramètres (valeurs.pas)
+
+  /** Dernière opération annulable (PileSauvegarde) : document avant l'opération */
+  annulation: { libelle: string; octets: Uint8Array; page: number } | null = null;
+
+  private instantane(libelle: string) {
+    if (!this.doc) return;
+    this.annulation = { libelle, octets: this.octetsAEnregistrer(), page: this.page };
+    this.pageSupprimee = null;
+  }
+
+  /** Recrée le calcul après un changement de structure, sans toucher aux axes ni à la page */
+  private recalculerStructure() {
+    const page = this.page;
+    this.ws = new Workspace(this.doc!);
+    this.modele = this.nouvelleModelisation(this.ws);
+    if (this.texteModele.trim()) this.modele.compiler(this.texteModele.split(/\r?\n/));
+    this.calculModele = null;
+    this.page = Math.min(page, this.doc!.pages.length - 1);
+    this.modifie = true;
+    this.version++;
+    if (this.ws.erreurs.length) {
+      const e = this.ws.erreurs[0];
+      this.info(`Ligne ${e.ligne + 1} du mémo : ${e.message}`, 'erreur');
+    }
+  }
+
+  /** Nom de grandeur correct et libre (NomCorrect) ; renvoie un message d'erreur ou null */
+  verifierNom(nom: string): string | null {
+    if (!/^[\p{L}µ][\p{L}\p{N}µ]*$/u.test(nom)) return 'Nom incorrect : une lettre suivie de lettres ou de chiffres';
+    if (this.ws?.byName(nom)) return `« ${nom} » existe déjà`;
+    if (['i', 'pi', 'page', 'npoints', 'e'].includes(nom.toLowerCase())) return `« ${nom} » est un nom réservé`;
+    return null;
+  }
+
+  /** Bouton Ajouter (NewVarDlg) ; renvoie un message d'erreur ou null */
+  ajouterGrandeur(o: {
+    genre: 'variable' | 'constante' | 'calculee' | 'derivee' | 'integrale' | 'lissage';
+    nom: string; unite: string; signif: string; expression?: string; x?: string; y?: string; ordre?: number;
+  }): string | null {
+    if (!this.doc || !this.ws) return 'Pas de document';
+    const nom = o.nom.trim();
+    const e = this.verifierNom(nom);
+    if (e) return e;
+    const unite = o.unite.trim();
+    const memo = this.memoTexte.split(/\r?\n/);
+    while (memo.length && memo[memo.length - 1].trim() === '') memo.pop();
+    const avecUnite = (l: string) => (unite ? `${l}_${unite}` : l);
+    switch (o.genre) {
+      case 'variable':
+      case 'constante':
+        this.instantane(`Annuler l'ajout de ${nom}`);
+        if (o.signif.trim()) memo.push(`'${nom}=${o.signif.trim()}`);
+        if (o.genre === 'variable') ajouterVariableExp(this.doc, nom, unite);
+        else ajouterConstanteExp(this.doc, nom, unite);
+        this.memoTexte = memo.join('\n');
+        this.doc.memoGrandeurs = memo;
+        this.recalculerStructure();
+        this.onglet = o.genre === 'variable' ? 'tableau' : 'parametres';
+        return null;
+      case 'calculee':
+        if (!o.expression?.trim()) return 'Expression vide';
+        memo.push(avecUnite(`${nom}=${o.expression.trim()}`));
+        break;
+      case 'derivee':
+        memo.push(avecUnite(`${nom}=diff(${o.y},${o.x})`));
+        break;
+      case 'integrale':
+        if (!o.expression?.trim()) return 'Expression vide';
+        memo.push(avecUnite(`${nom}=intg(${o.expression.trim()},${o.x})`));
+        break;
+      case 'lissage':
+        memo.push(`${nom}=lisseC(${o.y},${o.ordre ?? 2})`);
+        break;
+    }
+    if (o.signif.trim()) memo.push(`'${nom}=${o.signif.trim()}`);
+    const avant = this.memoTexte;
+    this.memoTexte = memo.join('\n');
+    this.miseAJour();
+    const err = this.ws.erreurs.find((x) => x.ligne >= memo.length - (o.signif.trim() ? 2 : 1));
+    if (err) {
+      this.memoTexte = avant;
+      this.miseAJour();
+      return err.message;
+    }
+    return null;
+  }
+
+  /** Sup. colonne / Supprimer (oSuppression) : grandeur expérimentale ; les grandeurs calculées s'enlèvent du mémo */
+  supprimerGrandeur(nom: string) {
+    if (!this.doc) return;
+    const g = this.ws?.byName(nom);
+    if (!g) return;
+    if (g.kind !== 'variable' && g.kind !== 'constante') {
+      this.info(`${nom} n'est pas une grandeur expérimentale`, 'erreur');
+      return;
+    }
+    if (g.calculee) {
+      this.info(`${nom} est calculée : effacez sa ligne dans l'onglet Expressions`, 'erreur');
+      this.onglet = 'expressions';
+      return;
+    }
+    this.instantane(`Annuler la suppression de ${nom}`);
+    if (g.kind === 'variable') supprimerVariableExp(this.doc, nom);
+    else supprimerConstanteExp(this.doc, nom);
+    this.recalculerStructure();
+    this.info(`${nom} supprimée (Edition > Annuler suppression pour la rétablir)`);
+  }
+
+  /** Sup. ligne (DelSelectItemClick) : lignes debut..fin de la page courante */
+  supprimerLignesPage(debut: number, fin: number) {
+    if (!this.doc) return;
+    this.instantane('Annuler la suppression des points');
+    supprimerLignes(this.doc.pages[this.page], debut, fin);
+    this.ws!.recalcule();
+    this.modifie = true;
+    this.version++;
+  }
+
+  /** RàZ : supprime toutes les données de la page courante */
+  viderPage() {
+    if (!this.doc) return;
+    this.instantane('Annuler la remise à zéro');
+    const p = this.doc.pages[this.page];
+    supprimerLignes(p, 0, p.nmes - 1);
+    this.ws!.recalcule();
+    this.modifie = true;
+    this.version++;
+  }
+
+  /** Trier (TrierVariables) : lignes de toutes les pages par valeurs croissantes ; une variable expérimentale passe en tête */
+  trierLignes(nom: string) {
+    const doc = this.doc, ws = this.ws;
+    const g = ws?.byName(nom);
+    if (!doc || !ws || !g || g.kind !== 'variable') return;
+    this.instantane('Annuler le tri');
+    if (!g.calculee && g.colExp > 0) permuterVariablesExp(doc, 0, g.colExp);
+    doc.pages.forEach((p, k) => {
+      const cle = ws.pages[k]?.vars.get(g.id);
+      if (cle) trierLignesPage(p, Float64Array.from(cle.subarray(0, p.nmes)));
+    });
+    doc.grandeurTri = g.calculee ? nom : '';
+    this.recalculerStructure();
+  }
+
+  /** Continuité (oPhase) : variable expérimentale rendue continue, sinon nouvelle grandeur phaseC(x) */
+  rendreContinu(nom: string) {
+    const doc = this.doc, ws = this.ws;
+    const g = ws?.byName(nom);
+    if (!doc || !ws || !g || g.kind !== 'variable') return;
+    if (!g.calculee) {
+      this.instantane('Annuler la continuité');
+      rendreContinue(doc, g.colExp, doc.angleEnDegre ? 360 : 2 * Math.PI);
+      ws.recalcule();
+      this.modifie = true;
+      this.version++;
+      return;
+    }
+    let n = nom + 'C';
+    while (ws.byName(n)) n += 'C';
+    this.memoTexte = this.memoTexte.replace(/\s*$/, '') + `\n${n}=phaseC(${nom})`;
+    this.miseAJour();
+  }
+
+  /** Saisie de l'incertitude-type d'une variable expérimentale */
+  setIncertitude(page: number, col: number, ligne: number, u: number) {
+    const p = this.doc!.pages[page];
+    if (!p.incertVar) p.incertVar = p.valeurs.map(() => new Float64Array(p.nmes).fill(NaN));
+    while (p.incertVar.length < p.valeurs.length) p.incertVar.push(new Float64Array(p.nmes).fill(NaN));
+    if (p.incertVar[col].length < p.nmes) {
+      const c = new Float64Array(p.nmes).fill(NaN);
+      c.set(p.incertVar[col]);
+      p.incertVar[col] = c;
+    }
+    p.incertVar[col][ligne] = u;
+    this.ws!.recalcule();
+    this.modifie = true;
+    this.version++;
+  }
+
+  /** Saisie d'une constante expérimentale (onglet Paramètres) */
+  setConstante(page: number, col: number, v: number, incertitude = false) {
+    const p = this.doc!.pages[page];
+    if (incertitude) {
+      while (p.constIncert.length <= col) p.constIncert.push(NaN);
+      p.constIncert[col] = v;
+    } else p.constValeurs[col] = v;
+    this.ws!.recalcule();
+    this.modifie = true;
+    this.version++;
   }
 
   /** Pages > Nouvelle > Distribuer */
