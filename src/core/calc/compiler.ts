@@ -32,7 +32,8 @@ export type Node =
   | { k: 'sym'; s: SymbolRef }
   | { k: 'ligne' } // iLigne / i entre crochets
   | { k: 'op'; op: string; l: Node; r: Node }
-  | { k: 'fn'; name: string; a: Node }
+  | { k: 'fn'; name: string; a: Node; cplx?: boolean }
+  | { k: 'j' } // racine de -1 (complexes)
   | { k: 'if'; t: Node; p: Node; n: Node }
   | { k: 'pw'; tests: Node[]; values: Node[]; els: Node }
   | { k: 'idx'; s: SymbolRef; ligne: Node | null; page: Node | null; num: number }
@@ -41,7 +42,13 @@ export type Node =
 
 export type GlbCode =
   | 'MIN' | 'MAX' | 'MOY' | 'SOMME' | 'STDEV' | 'EFFTOUT'
-  | 'DIFF' | 'DIFF2' | 'INTG' | 'INTGDEF' | 'AIRE' | 'PENTE' | 'ORIGINE';
+  | 'DIFF' | 'DIFF2' | 'INTG' | 'INTGDEF' | 'AIRE' | 'PENTE' | 'ORIGINE'
+  | 'CRENEAU' | 'TRIANGLE' | 'BITRAND' | 'CNP' | 'BESSEL'
+  | 'GAUSS' | 'BINOM' | 'POISSON' | 'MODUL'
+  | 'INIT' | 'EFF' | 'FREQ' | 'PHASE' | 'POS' | 'SOLVE';
+
+/** Modes de POS(x, équation, mode) et ENV */
+export const POS_MODES = ['', 'UP', 'DOWN', 'MIN', 'MAX'] as const;
 
 /** Noms de fonctions globales reconnus par Regressi (NomFonctionGlb) — pour signaler celles pas encore portées. */
 const NOMS_GLB_REGRESSI = new Set([
@@ -50,7 +57,11 @@ const NOMS_GLB_REGRESSI = new Set([
   'SOLVE', 'DIFF', 'DIFF2', 'AIRE', 'LISSEF', 'LISSEC', 'PAGE', 'TCORR', 'PHASEC', 'INTG', 'INTGD', 'POISSON',
   'GAUSS', 'BINOM', 'BESSEL', 'PEIGNE', 'MODUL', 'PYTHON', 'PYPARAM', 'MAX', 'MEAN', 'SUM', 'SUMF', 'MEANF',
 ]);
-const ALIAS_GLB: Record<string, GlbCode> = { MEAN: 'MOY', SUM: 'SOMME' };
+// MOYP (AVG) : CalculMoyenne de Regressi, identique à MOY ; RMS = EFF ; SLOPE/ORIGIN
+const ALIAS_GLB: Record<string, GlbCode> = {
+  MEAN: 'MOY', SUM: 'SOMME', MOYP: 'MOY', AVG: 'MOY', RMS: 'EFF', RMSALL: 'EFFTOUT', SLOPE: 'PENTE', ORIGIN: 'ORIGINE',
+  BITALEA: 'BITRAND',
+};
 
 export class CompileError extends Error {
   constructor(message: string, public pos: number, public len = 1) {
@@ -72,6 +83,9 @@ const ER = {
   xor: 'Opérateur interdit en dehors de IF',
   varAttendue: 'Variable attendue',
   reel: 'Complexes non permis ici',
+  fonctNonCpx: 'Fonction non permise avec les complexes',
+  exposantCpx: 'Exposant non entier avec les complexes',
+  paramSolve: 'Syntaxe : solve(équation, mini, maxi)',
   pasEncore: "Fonction pas encore disponible dans la version web : ",
   trop: 'Expression trop complexe',
 };
@@ -98,6 +112,8 @@ export interface CompileContext {
   self?: SymbolRef;
   /** Mode modélisation : un nom inconnu devient un nouveau paramètre. */
   creerParametre?(nom: string): SymbolRef;
+  /** Nombres complexes permis sans abs/arg/re/im (définition de filtre) */
+  complexePermis?: boolean;
 }
 
 export interface Compiled {
@@ -126,6 +142,7 @@ export function compile(expression: string, ctx: CompileContext): Compiled {
   let testEnCours = false;
   let dansCrochets = 0;
   let aleatoire = false;
+  let dansSolve = 0;
   const depend = new Set<number>();
 
   const cur = (): string => cc;
@@ -294,7 +311,7 @@ export function compile(expression: string, ctx: CompileContext): Compiled {
       return { k: 'ligne' };
     }
     let s = ctx.resolve(nom);
-    if (!s && ctx.self && ctx.self.nom === nom && (cc === '[' || cc === ')')) s = ctx.self;
+    if (!s && ctx.self && ctx.self.nom === nom && (cc === '[' || cc === ')' || dansSolve > 0)) s = ctx.self;
     if (!s && ctx.creerParametre && !nom.includes("'")) s = ctx.creerParametre(nom);
     if (!s) throw new CompileError(ER.varInconnue + nom, pos, nom.length);
     depend.add(s.id);
@@ -352,6 +369,93 @@ export function compile(expression: string, ctx: CompileContext): Compiled {
         exigeParF();
         return { k: 'glb', code, arg: null, vx, vy, extra };
       }
+      case 'CRENEAU': case 'TRIANGLE': case 'BITRAND': case 'CNP': case 'BESSEL': {
+        // creneau(t,f[,r]) triangle(t,f[,r]) bitrand(t,période[,bits]) cnp(n,p) bessel(n,x)
+        identSuivant();
+        exigeParO();
+        const a = analyseExpression();
+        exigeVirgule();
+        const b = analyseExpression();
+        let c: Node | null = null;
+        if ((code === 'CRENEAU' || code === 'TRIANGLE' || code === 'BITRAND') && isVirgule()) c = analyseExpression();
+        exigeParF();
+        if (code === 'BITRAND') aleatoire = true;
+        return { k: 'glb', code, arg: a, vx: null, vy: null, extra: [b, c] };
+      }
+      case 'GAUSS': case 'BINOM': case 'POISSON': case 'MODUL': {
+        // gauss(x,moyenne,σ) binom(x,n,p) poisson(x,moyenne) modul(x,début,fin)
+        identSuivant();
+        exigeParO();
+        const x = analyseExpression();
+        exigeVirgule();
+        const a = analyseExpression();
+        let b: Node | null = null;
+        if (code !== 'POISSON') {
+          exigeVirgule();
+          b = analyseExpression();
+        }
+        exigeParF();
+        return { k: 'glb', code, arg: x, vx: null, vy: null, extra: [a, b] };
+      }
+      case 'INIT': case 'EFF': case 'FREQ': {
+        // init(x) eff(x) freq(x[,seuil])
+        identSuivant();
+        exigeParO();
+        const vx = lireGrandeur();
+        const extra: (Node | null)[] = [];
+        if (code === 'FREQ' && isVirgule()) extra.push(analyseExpression());
+        exigeParF();
+        return { k: 'glb', code, arg: null, vx, vy: null, extra };
+      }
+      case 'PHASE': {
+        // phase(y,x[,seuil]) : y par rapport à x
+        identSuivant();
+        exigeParO();
+        const vy = lireGrandeur();
+        exigeVirgule();
+        const vx = lireGrandeur();
+        const extra: (Node | null)[] = [];
+        if (isSuite(',')) extra.push(analyseExpression());
+        exigeParF();
+        return { k: 'glb', code, arg: null, vx, vy, extra };
+      }
+      case 'POS': {
+        // pos(x, équation[, up|down|min|max])
+        identSuivant();
+        exigeParO();
+        const vx = lireGrandeur();
+        exigeVirgule();
+        let eq = analyseExpression();
+        if (isSuite('=')) eq = { k: 'op', op: '-', l: eq, r: analyseExpression() };
+        let mode = 0;
+        if (isVirgule()) {
+          const m = ident.toUpperCase();
+          mode = m === 'UP' ? 1 : m === 'DOWN' ? 2 : m === 'MIN' || m === 'MINI' ? 3 : m === 'MAX' || m === 'MAXI' ? 4 : -1;
+          if (mode < 0) throw new CompileError('Syntaxe : pos(x, équation, up|down|min|max)', identPos, ident.length);
+          identSuivant();
+        }
+        exigeParF();
+        return { k: 'glb', code, arg: eq, vx, vy: null, extra: [{ k: 'num', v: mode }] };
+      }
+      case 'SOLVE': {
+        // solve(expression [= expression] [, mini, maxi]) : valeur de la grandeur définie qui annule l'expression
+        identSuivant();
+        exigeParO();
+        dansSolve++;
+        let eq = analyseExpression();
+        if (isSuite('=')) eq = { k: 'op', op: '-', l: eq, r: analyseExpression() };
+        dansSolve--;
+        let mini: Node | null = null;
+        let maxi: Node | null = null;
+        if (isSuite(',')) {
+          mini = analyseExpression();
+          if (!isSuite(',')) throw new CompileError(ER.paramSolve, identPos);
+          maxi = analyseExpression();
+        }
+        exigeParF();
+        if (!ctx.self) throw new CompileError(ER.paramSolve, pos, 5);
+        return { k: 'glb', code, arg: eq, vx: null, vy: ctx.self, extra: [mini, maxi] };
+      }
       case 'INTG' as GlbCode: {
         identSuivant();
         exigeParO();
@@ -382,7 +486,10 @@ export function compile(expression: string, ctx: CompileContext): Compiled {
           identSuivant();
           return { k: 'num', v: Math.PI };
         }
-        if (ident === 'j') throw new CompileError(ER.reel, identPos);
+        if (ident === 'j' && !ctx.resolve('j')) {
+          identSuivant();
+          return { k: 'j' };
+        }
         const maj = ident.toUpperCase();
         // d(y)/d(x)
         if (ident === 'd' && cc === '(' && !ctx.resolve('d')) {
@@ -523,7 +630,62 @@ export function compile(expression: string, ctx: CompileContext): Compiled {
   identSuivant();
   const ast = analyseExpression();
   if (ident !== '') throw new CompileError(ER.caracInterdit + ' : ' + ident, identPos, ident.length);
+  verifierComplexes(ast, !!ctx.complexePermis);
   return { ast, depend, genre: genreDe(ast), aleatoire };
+}
+
+/** Vrai si le sous-arbre contient j */
+export function contientJ(n: Node): boolean {
+  switch (n.k) {
+    case 'j': return true;
+    case 'op': return contientJ(n.l) || contientJ(n.r);
+    // abs, arg, re, im rendent un réel
+    case 'fn': return !FONCTIONS_REEL.has(n.name) && contientJ(n.a);
+    case 'if': return contientJ(n.t) || contientJ(n.p) || contientJ(n.n);
+    case 'pw': return n.tests.some(contientJ) || n.values.some(contientJ) || contientJ(n.els);
+    case 'glb': return (!!n.arg && contientJ(n.arg)) || n.extra.some((x) => !!x && contientJ(x));
+    case 'idx': return (!!n.ligne && contientJ(n.ligne)) || (!!n.page && contientJ(n.page));
+    default: return false;
+  }
+}
+
+/** Fonctions calculables sur un complexe (TransformeComplexe) */
+const FONCTIONS_CPX = new Set(['OPP', 'SQR', 'SQRT', 'INV', 'EXP']);
+/** Fonctions qui rendent un réel à partir d'un complexe */
+const FONCTIONS_REEL = new Set(['ABS', 'ARG', 'RE', 'IM']);
+
+/**
+ * Comme Regressi, un complexe n'est permis que sous abs, arg, re ou im
+ * (ou dans une définition de filtre) ; marque ces fonctions pour l'évaluation complexe.
+ */
+function verifierComplexes(ast: Node, permis: boolean) {
+  const voir = (n: Node, cpx: boolean) => {
+    switch (n.k) {
+      case 'j':
+        if (!cpx) throw new CompileError(ER.reel, 0);
+        return;
+      case 'op':
+        if (cpx && n.op === '^' && contientJ(n.l) && (n.r.k !== 'num' || contientJ(n.r))) throw new CompileError(ER.exposantCpx, 0);
+        if (cpx && !['+', '-', '*', '/', '^'].includes(n.op) && (contientJ(n.l) || contientJ(n.r))) throw new CompileError(ER.fonctNonCpx, 0);
+        voir(n.l, cpx);
+        voir(n.r, cpx);
+        return;
+      case 'fn':
+        if (FONCTIONS_REEL.has(n.name) && contientJ(n.a)) {
+          n.cplx = true;
+          voir(n.a, true);
+          return;
+        }
+        if (contientJ(n.a) && !(cpx && FONCTIONS_CPX.has(n.name))) throw new CompileError(cpx ? ER.fonctNonCpx : ER.reel, 0);
+        voir(n.a, cpx);
+        return;
+      case 'if': voir(n.t, false); voir(n.p, cpx); voir(n.n, cpx); return;
+      case 'pw': n.tests.forEach((x) => voir(x, false)); n.values.forEach((x) => voir(x, cpx)); voir(n.els, cpx); return;
+      case 'glb': if (n.arg) voir(n.arg, false); n.extra.forEach((x) => x && voir(x, false)); return;
+      case 'idx': if (n.ligne) voir(n.ligne, false); if (n.page) voir(n.page, false); return;
+    }
+  };
+  voir(ast, permis);
 }
 
 /** Port de Tfonction.genreFonction : variable > constante (par page) > constante globale. */
@@ -531,7 +693,7 @@ export function genreDe(n: Node): Genre {
   const max = (...g: Genre[]): Genre =>
     g.includes('variable') ? 'variable' : g.some((x) => x === 'constante' || x === 'parametre') ? 'constante' : 'constanteGlb';
   switch (n.k) {
-    case 'num': return 'constanteGlb';
+    case 'num': case 'j': return 'constanteGlb';
     case 'ligne': return 'variable';
     case 'sym': return n.s.genre === 'parametre' ? 'constante' : n.s.genre;
     case 'incert': return n.s.genre === 'parametre' ? 'constante' : n.s.genre;
@@ -550,6 +712,22 @@ export function genreDe(n: Node): Genre {
         }
         case 'DIFF': case 'DIFF2': case 'INTG': return 'variable';
         case 'INTGDEF': return 'constante';
+        case 'CRENEAU': case 'TRIANGLE': case 'BITRAND': case 'CNP': case 'BESSEL':
+        case 'GAUSS': case 'BINOM': case 'POISSON': case 'MODUL':
+          return max(...[n.arg, ...n.extra].filter((x): x is Node => !!x).map(genreDe));
+        case 'SOLVE': {
+          // la grandeur définie (inconnue) ne compte pas
+          const sans = (m: Node): Genre[] => {
+            if (m.k === 'sym' && m.s.id === n.vy!.id) return [];
+            switch (m.k) {
+              case 'op': return [...sans(m.l), ...sans(m.r)];
+              case 'fn': return sans(m.a);
+              case 'if': return [...sans(m.t), ...sans(m.p), ...sans(m.n)];
+              default: return [genreDe(m)];
+            }
+          };
+          return max('constanteGlb', ...[n.arg!, ...n.extra.filter((x): x is Node => !!x)].flatMap(sans));
+        }
         default: return 'constante';
       }
   }

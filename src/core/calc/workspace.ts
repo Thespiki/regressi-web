@@ -7,6 +7,9 @@ import { GenreCalcul, variablesExp, constantesExp, type RegressiDoc } from '../m
 import { compile, CompileError, type Compiled, type Genre, type Node, type SymbolRef, isLettre, isCaracGrandeur } from './compiler';
 import { FONCTIONS, delphiRound, type AngleMode } from './mathfn';
 import { deriveeGauss } from './derivee';
+import {
+  besselJ, binomial, bitAleatoire, cnp, creneau, gauss, phaseModulo, poisson, triangle, verifCreneau,
+} from './fonctionsGlb';
 import { ecrireUnite, lireUnite, produit, uniteExpression, type Unite } from '../modele/unites';
 import { integrerSysteme, type MembreSysteme } from './equadiff';
 
@@ -243,7 +246,7 @@ export class Workspace {
       const posEgal = t.indexOf('=');
       if (posEgal <= 0) continue; // valeur immédiate : affichée plus tard
       let nom = t.slice(0, posEgal).trim();
-      let expr = t.slice(posEgal + 1);
+      let expr = verifCreneau(t.slice(posEgal + 1), this.grandeurs.find((g) => g.kind === 'variable')?.nom);
       const ld = lignesDiff.get(n);
       if (ld) {
         let unite = '';
@@ -701,10 +704,13 @@ export class Workspace {
         return NaN;
       }
       case 'fn': {
+        if (n.cplx) return this.evFonctionComplexe(n.name, n.a, p, i);
         const x = this.ev(n.a, p, i);
         if (!Number.isFinite(x)) return NaN;
         return FONCTIONS[n.name](x, this.angle);
       }
+      case 'j':
+        return NaN;
       case 'if':
         return this.ev(n.t, p, i) > 0 ? this.ev(n.p, p, i) : this.ev(n.n, p, i);
       case 'pw': {
@@ -732,6 +738,111 @@ export class Workspace {
     }
   }
 
+  // -------------------------------------------------------------------------
+  // Complexes (TransformeComplexe de compile.pas)
+  // -------------------------------------------------------------------------
+
+  /** Valeur complexe [ré, im] d'un sous-arbre */
+  private evC(n: Node, p: number, i: number): [number, number] {
+    switch (n.k) {
+      case 'j': return [0, 1];
+      case 'op': {
+        const [a, b] = this.evC(n.l, p, i);
+        if (n.op === '^') {
+          // exposant réel (entier en pratique)
+          const e = this.ev(n.r, p, i);
+          const r = Math.pow(Math.hypot(a, b), e);
+          const t = Math.atan2(b, a) * e;
+          return [r * Math.cos(t), r * Math.sin(t)];
+        }
+        const [c, d] = this.evC(n.r, p, i);
+        switch (n.op) {
+          case '+': return [a + c, b + d];
+          case '-': return [a - c, b - d];
+          case '*': return [a * c - b * d, a * d + b * c];
+          case '/': {
+            const m = c * c + d * d;
+            return [(a * c + b * d) / m, (b * c - a * d) / m];
+          }
+        }
+        return [NaN, NaN];
+      }
+      case 'fn': {
+        if (n.cplx) return [this.evFonctionComplexe(n.name, n.a, p, i), 0];
+        const [a, b] = this.evC(n.a, p, i);
+        switch (n.name) {
+          case 'OPP': return [-a, -b];
+          case 'SQR': return [a * a - b * b, 2 * a * b];
+          case 'INV': {
+            const m = a * a + b * b;
+            return [a / m, -b / m];
+          }
+          case 'EXP': {
+            const r = Math.exp(a);
+            return [r * Math.cos(b), r * Math.sin(b)];
+          }
+          case 'SQRT': {
+            const r = Math.sqrt(Math.hypot(a, b));
+            const t = Math.atan2(b, a) / 2;
+            return [r * Math.cos(t), r * Math.sin(t)];
+          }
+        }
+        if (b !== 0) return [NaN, NaN];
+        return [FONCTIONS[n.name](a, this.angle), 0];
+      }
+      default:
+        return [this.ev(n, p, i), 0];
+    }
+  }
+
+  /** Argument comme Regressi : arg(a·b) = arg(a)+arg(b), etc. (pas ramené dans ]-π, π]) */
+  private argC(n: Node, p: number, i: number): number {
+    switch (n.k) {
+      case 'j': return Math.PI / 2;
+      case 'num': return n.v < 0 ? Math.PI : 0;
+      case 'op':
+        switch (n.op) {
+          case '*': return this.argC(n.l, p, i) + this.argC(n.r, p, i);
+          case '/': return this.argC(n.l, p, i) - this.argC(n.r, p, i);
+          case '^': return this.ev(n.r, p, i) * this.argC(n.l, p, i);
+          default: {
+            const [a, b] = this.evC(n, p, i);
+            return Math.atan2(b, a);
+          }
+        }
+      case 'fn':
+        switch (n.name) {
+          case 'OPP': {
+            const [a, b] = this.evC(n.a, p, i);
+            return Math.atan2(-b, -a);
+          }
+          case 'SQR': return 2 * this.argC(n.a, p, i);
+          case 'SQRT': {
+            const [a, b] = this.evC(n.a, p, i);
+            return 0.5 * Math.atan2(b, a);
+          }
+          case 'INV': return -this.argC(n.a, p, i);
+          case 'EXP': return this.evC(n.a, p, i)[1];
+        }
+        break;
+    }
+    const [a, b] = this.evC(n, p, i);
+    return b === 0 ? (a < 0 ? Math.PI : 0) : Math.atan2(b, a);
+  }
+
+  private evFonctionComplexe(nom: string, a: Node, p: number, i: number): number {
+    switch (nom) {
+      case 'ABS': return Math.hypot(...this.evC(a, p, i));
+      case 'RE': return this.evC(a, p, i)[0];
+      case 'IM': return this.evC(a, p, i)[1];
+      case 'ARG': {
+        const r = this.argC(a, p, i);
+        return this.angle.degres ? (r * 180) / Math.PI : r;
+      }
+    }
+    return NaN;
+  }
+
   private serie(arg: Node, p: number): number[] {
     const d = this.pages[p];
     const out: number[] = [];
@@ -740,6 +851,198 @@ export class Workspace {
       if (Number.isFinite(v)) out.push(v);
     }
     return out;
+  }
+
+  /**
+   * EFF, FREQ et PHASE (constNum de genere.pas) : calcul sur un nombre entier de périodes
+   * repérées par les passages au seuil (milieu entre min et max par défaut).
+   */
+  private constNum(n: Extract<Node, { k: 'glb' }>, p: number): number {
+    const d = this.pages[p];
+    const N = d.nmes;
+    const X = d.vars.get(n.vx!.id);
+    const T = this.grandeurs.find((g) => g.kind === 'variable');
+    const tv = T ? d.vars.get(T.id) : undefined;
+    if (!X || !tv || N < 2) return NaN;
+    let seuil = n.extra[0] ? this.ev(n.extra[0], p, 0) : NaN;
+    let min = X[0], max = X[0];
+    for (let k = 0; k < N; k++) {
+      if (X[k] < min) min = X[k];
+      else if (X[k] > max) max = X[k];
+    }
+    if (Number.isNaN(seuil)) seuil = (max + min) / 2;
+    // ChercheDebutFin
+    let montant = X[0] < seuil;
+    let k = 0;
+    if (montant) while (k < N && X[k] < seuil) k++;
+    else while (k < N && X[k] > seuil) k++;
+    if (k === 0) montant = X[1] > seuil;
+    const finPeriode = (i0: number) => {
+      let i1 = i0;
+      if (montant) while (i1 < N && X[i1] >= seuil) i1++;
+      else while (i1 < N && X[i1] <= seuil) i1++;
+      if (montant) while (i1 < N && X[i1] < seuil) i1++;
+      else while (i1 < N && X[i1] > seuil) i1++;
+      return i1;
+    };
+    let debut = k;
+    let fin = finPeriode(debut);
+    let nbrePeriode = 1;
+    const unePeriode = fin - debut;
+    if (n.code !== 'PHASE') {
+      while (fin < N - 2 * unePeriode) {
+        fin = finPeriode(fin);
+        nbrePeriode++;
+      }
+    }
+    if (fin >= N) {
+      debut = 0;
+      fin = N - 1;
+    }
+    if (n.code === 'EFF') {
+      let s2 = 0;
+      for (let j = debut; j <= fin; j++) s2 += X[j] * X[j];
+      return Math.sqrt(s2 / (fin - debut + 1));
+    }
+    // instants interpolés des passages au seuil
+    let t0 = tv[debut];
+    if (debut > 0) t0 -= ((t0 - tv[debut - 1]) * (X[debut] - seuil)) / (X[debut] - X[debut - 1]);
+    let t1 = tv[fin];
+    if (fin < N - 1) t1 -= ((t1 - tv[fin - 1]) * (X[fin] - seuil)) / (X[fin] - X[fin - 1]);
+    if (n.code === 'FREQ') return t1 > t0 ? nbrePeriode / (t1 - t0) : NaN;
+    // PHASE : passage de y au milieu de ses extrêmes, dans le même sens
+    const Y = d.vars.get(n.vy!.id);
+    if (!Y) return NaN;
+    let ymin = Y[0], ymax = Y[0];
+    for (let j = 1; j < N; j++) {
+      if (Y[j] < ymin) ymin = Y[j];
+      else if (Y[j] > ymax) ymax = Y[j];
+    }
+    const zero = (ymax + ymin) / 2;
+    let j = 0;
+    if (montant) {
+      while (j < N && Y[j] >= zero) j++;
+      while (j < N && Y[j] < zero) j++;
+    } else {
+      while (j < N && Y[j] <= zero) j++;
+      while (j < N && Y[j] > zero) j++;
+    }
+    if (j >= N) return NaN;
+    let t0y = tv[j];
+    if (j > 0) t0y -= ((tv[j] - tv[j - 1]) * (Y[j] - zero)) / (Y[j] - Y[j - 1]);
+    let e = (t0y - t0) / (t1 - t0);
+    if (e > 0.5) e -= 1;
+    if (e < -0.5) e += 1;
+    return this.angle.degres ? e * 360 : e * 2 * Math.PI;
+  }
+
+  /** POS(x, équation, mode) : valeur de x où l'équation s'annule (CherchePosVal) */
+  private position(n: Extract<Node, { k: 'glb' }>, p: number): number {
+    const d = this.pages[p];
+    const N = d.nmes;
+    const X = d.vars.get(n.vx!.id);
+    if (!X || N < 2) return NaN;
+    const mode = n.extra[0]?.k === 'num' ? n.extra[0].v : 0;
+    const eq = (k: number) => this.ev(n.arg!, p, k);
+    if (mode === 3 || mode === 4) {
+      let ref = mode === 3 ? Infinity : -Infinity;
+      let r = NaN;
+      for (let k = 0; k < N; k++) {
+        const v = eq(k);
+        if (mode === 3 ? v < ref : v > ref) {
+          ref = v;
+          r = X[k];
+        }
+      }
+      return r;
+    }
+    let k = 0;
+    let c = eq(0);
+    let prec: number;
+    do {
+      prec = c;
+      k++;
+      c = eq(k);
+    } while (
+      !(k >= N - 1) &&
+      !(mode === 1 ? c > prec && c * prec <= 0 : mode === 2 ? c < prec && c * prec <= 0 : c * prec <= 0)
+    );
+    if (k >= N - 1) return NaN;
+    if (mode === 0 && Math.abs(prec) < Math.abs(c)) k--;
+    return X[k];
+  }
+
+  /**
+   * SOLVE (Solveur / ResoudEquation) : Newton avec dérivée numérique, valeur de départ
+   * = valeur de la ligne précédente, milieu de [mini, maxi], mini, ou tirages ±10^j.
+   */
+  private solveur(n: Extract<Node, { k: 'glb' }>, p: number, i: number): number {
+    const id = n.vy!.id;
+    const mini = n.extra[0] ? this.ev(n.extra[0], p, i) : NaN;
+    const maxi = n.extra[1] ? this.ev(n.extra[1], p, i) : NaN;
+    const valeurs = new Map(this.surcharge ?? []);
+    const F = (y: number) => {
+      valeurs.set(id, y);
+      return this.evaluerAvec(n.arg!, p, i, valeurs);
+    };
+    const resoudre = (y0: number): number => {
+      let y = y0;
+      const precision = Math.max(Math.abs(y) * 1e-8, 1e-15);
+      const deriv = (yy: number) => {
+        const h = Math.max(Math.abs(yy) * 1e-7, 1e-12);
+        return (F(yy + h) - F(yy - h)) / (2 * h);
+      };
+      let f = F(y);
+      let J = f * f;
+      let inc = f / deriv(y);
+      let stable = J <= precision;
+      let diverge = false;
+      for (let i1 = 0; i1 < 12 && !stable && !diverge; i1++) {
+        const Jprec = J;
+        y -= inc;
+        f = F(y);
+        J = f * f;
+        diverge = J > Jprec;
+        if (diverge) {
+          let mu = 1;
+          for (let i2 = 0; i2 < 5 && diverge; i2++) {
+            mu /= 3;
+            y += inc * mu;
+            f = F(y);
+            J = f * f;
+            diverge = J > Jprec;
+          }
+        }
+        inc = f / deriv(y);
+        stable = J <= precision;
+        if (!Number.isFinite(y) || !Number.isFinite(inc)) return NaN;
+      }
+      return stable ? y : NaN;
+    };
+    let r: number;
+    let avecMinMax = false;
+    if (!Number.isNaN(mini)) {
+      if (Number.isNaN(maxi)) r = resoudre(mini);
+      else {
+        avecMinMax = true;
+        r = resoudre((mini + maxi) / 2);
+      }
+    } else {
+      const col = this.pages[p]?.vars.get(id);
+      const prec = col && i > 0 ? col[i - 1] : this.pages[p]?.consts.get(id);
+      if (prec !== undefined && Number.isFinite(prec)) r = resoudre(prec);
+      else {
+        // tirages déterministes entre ±10^j
+        r = NaN;
+        let graine = 12345;
+        for (let j = 0; j < 4 && Number.isNaN(r); j++) {
+          graine = (graine * 1103515245 + 12345) % 2147483648;
+          r = resoudre((2 * (graine / 2147483648) - 1) * 10 ** j);
+        }
+      }
+    }
+    if (avecMinMax && (r < Math.min(mini, maxi) || r > Math.max(mini, maxi))) return NaN;
+    return r;
   }
 
   private evGlb(n: Extract<Node, { k: 'glb' }>, p: number, i: number): number {
@@ -800,6 +1103,42 @@ export class Workspace {
         }
         return s;
       }
+      case 'CRENEAU': case 'TRIANGLE': {
+        const t = this.ev(n.arg!, p, i);
+        const f = this.ev(n.extra[0]!, p, i);
+        let r = n.extra[1] ? this.ev(n.extra[1], p, i) : 0.5;
+        if (Number.isNaN(r)) r = 0.5;
+        return n.code === 'CRENEAU' ? creneau(t, f, r) : triangle(t, f, r);
+      }
+      case 'BITRAND': {
+        let bits = n.extra[1] ? Math.round(this.ev(n.extra[1], p, i)) : 1;
+        if (!(bits >= 1)) bits = 1;
+        if (bits > 8) bits = 8;
+        return bitAleatoire(this.ev(n.arg!, p, i), this.ev(n.extra[0]!, p, i), bits);
+      }
+      case 'CNP': return cnp(Math.round(this.ev(n.arg!, p, i)), Math.round(this.ev(n.extra[0]!, p, i)));
+      case 'BESSEL': {
+        let x = this.ev(n.extra[0]!, p, i);
+        if (this.angle.degres) x = (x * Math.PI) / 180;
+        return besselJ(x, this.ev(n.arg!, p, i));
+      }
+      case 'GAUSS': return gauss(this.ev(n.arg!, p, i), this.ev(n.extra[0]!, p, i), this.ev(n.extra[1]!, p, i));
+      case 'BINOM':
+        return binomial(this.ev(n.arg!, p, i), Math.round(this.ev(n.extra[0]!, p, i)), Math.round(this.ev(n.extra[1]!, p, i)));
+      case 'POISSON': return poisson(this.ev(n.arg!, p, i), this.ev(n.extra[0]!, p, i));
+      case 'MODUL': return phaseModulo(this.ev(n.arg!, p, i), this.ev(n.extra[0]!, p, i), this.ev(n.extra[1]!, p, i));
+      case 'INIT': {
+        const x = d.vars.get(n.vx!.id);
+        if (!x) return this.symVal(n.vx!.id, p, 0);
+        for (let k = 0; k < d.nmes; k++) if (!Number.isNaN(x[k])) return x[k];
+        return NaN;
+      }
+      case 'EFF': case 'FREQ': case 'PHASE':
+        return this.serieCache(n, p, () => Float64Array.of(this.constNum(n, p)))[0];
+      case 'POS':
+        return this.serieCache(n, p, () => Float64Array.of(this.position(n, p)))[0];
+      case 'SOLVE':
+        return this.solveur(n, p, i);
       case 'PENTE': case 'ORIGINE': {
         const x = d.vars.get(n.vx!.id);
         const y = d.vars.get(n.vy!.id);
