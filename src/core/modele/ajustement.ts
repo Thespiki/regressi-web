@@ -137,7 +137,8 @@ export function ajuster(
     derJ.fill(0);
     der2J.forEach((r) => r.fill(0));
     for (let m = 0; m < M; m++) {
-      if (!modeles[m].calcule(params, th[m]) || th[m].some((v) => !Number.isFinite(v))) {
+      // calcule() laisse NaN au plus un point hors du domaine de définition, ignoré (PosErreurModele)
+      if (!modeles[m].calcule(params, th[m])) {
         erreurCalcul = true;
         continue;
       }
@@ -162,8 +163,14 @@ export function ajuster(
             col.fill(0);
             continue;
           }
-          for (let i = 0; i < col.length; i++) col[i] = (thPlus[m][i] - thMoins[m][i]) / (2 * h);
-          if (col.some((v) => !Number.isFinite(v))) erreurCalcul = true;
+          for (let i = 0; i < col.length; i++) {
+            if (!Number.isFinite(th[m][i])) {
+              col[i] = 0;
+              continue;
+            }
+            col[i] = (thPlus[m][i] - thMoins[m][i]) / (2 * h);
+            if (!Number.isFinite(col[i])) erreurCalcul = true;
+          }
         }
       }
     }
@@ -171,6 +178,7 @@ export function ajuster(
     for (let m = 0; m < M; m++) {
       const y = modeles[m].y;
       for (let i = 0; i < y.length; i++) {
+        if (!Number.isFinite(th[m][i])) continue;
         const ecart = th[m][i] - y[i];
         J[m] += ecart * ecart;
         let c = coeffJ[m];

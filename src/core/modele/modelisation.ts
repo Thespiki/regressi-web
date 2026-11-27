@@ -606,10 +606,14 @@ export class Modelisation {
           uy: incY ? Float64Array.from(pts, (i) => incY[i]) : undefined,
           depend: m.params.map((id) => idx.get(id)!).filter((k) => k !== undefined),
           calcule: (pr, out) => {
+            // Comme Regressi (calculFonction) : une erreur de calcul est permise, le point est ignoré
+            let erreurs = 0;
             for (let j = 0; j < pts.length; j++) {
               const v = this.evaluer(m, p, pts[j], pr);
-              if (!Number.isFinite(v)) return false;
-              out[j] = v;
+              if (!Number.isFinite(v)) {
+                if (++erreurs > 1) return false;
+                out[j] = NaN;
+              } else out[j] = v;
             }
             return true;
           },
