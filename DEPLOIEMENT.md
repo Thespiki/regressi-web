@@ -1,7 +1,7 @@
 # Mise en ligne sur pointage.tmwebsites.fr
 
-> **À ne faire qu'après la réponse de l'auteur de Regressi**, qui décide du nom et de la licence.
-> Tant qu'on n'a pas sa réponse, rien n'est publié.
+> L'auteur de Regressi a donné son accord : nom « Regressi », reprise du code, licence libre
+> (GNU GPL v3 ou ultérieure, fichier LICENSE).
 
 Architecture (tout est gratuit dans les limites indiquées) :
 

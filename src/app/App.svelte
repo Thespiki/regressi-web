@@ -417,17 +417,20 @@
     {#if !app.doc}
       <div class="accueil">
         <div class="carte">
-          <h1>Traitement de données expérimentales</h1>
+          <h1>Regressi <span class="sous-titre">version web</span></h1>
           <p>
-            Version web compatible avec les fichiers <b>.rw3</b> de Regressi. Rien à installer : tout est calculé sur cet
-            ordinateur, vos fichiers ne quittent pas l'ordinateur.
+            Traitement de données expérimentales, modélisation et pointage vidéo, compatible avec les fichiers <b>.rw3</b>.
+            Rien à installer : tout est calculé sur cet ordinateur, vos fichiers ne le quittent pas.
           </p>
           <div class="actions">
             <button onclick={() => ouvrirFichier()}>Ouvrir un fichier… (F3)</button>
             <button onclick={() => (dialogueClavier = true)}>Nouveau : saisie au clavier</button>
             <button onclick={() => (app.module = { genre: 'video', fichier: null })}>Pointage vidéo</button>
+            <button onclick={() => (app.module = { genre: 'image', fichier: null })}>Image</button>
+            <a class="bouton-lien" href="aide/index.html" target="_blank" rel="noopener">Aide (F1)</a>
           </div>
-          <p class="note">Vous pouvez aussi glisser-déposer un fichier .rw3, .txt ou .csv dans cette fenêtre, ou coller un tableau (Edition > Coller document).<br />Version de développement — non publiée.</p>
+          <p class="note">Vous pouvez aussi glisser-déposer dans cette fenêtre un fichier .rw3, .txt, .csv, des éphémérides .xml, une vidéo ou une image, ou coller un tableau (Edition > Coller document).</p>
+          <p class="note">Regressi est un logiciel de Jean-Michel Millet. Version web : logiciel libre, licence GNU GPL v3.</p>
         </div>
       </div>
     {:else if tuile}
@@ -621,9 +624,11 @@
     <div class="dialogue" role="dialog" aria-label="À propos">
       <div class="titre">À propos</div>
       <div class="corps">
-        <div><b>Traitement de données – version web</b> (développement)</div>
-        <div>Fondée sur Regressi de Jean-Michel Millet (association Évariste) — regressi.fr</div>
-        <div>Contact : contactpointage@tmwebsites.fr</div>
+        <div><b>Regressi – version web</b> 0.1</div>
+        <div>Regressi : © Jean-Michel Millet — <a href="https://regressi.fr" target="_blank" rel="noopener">regressi.fr</a></div>
+        <div>Version web portée avec l'accord de l'auteur.</div>
+        <div>Logiciel libre : vous pouvez le redistribuer et le modifier selon les termes de la licence GNU GPL version 3 ou ultérieure, sans aucune garantie.</div>
+        <div>Signaler un problème, suggérer : contactpointage@tmwebsites.fr</div>
       </div>
       <div class="pied"><button>OK</button></div>
     </div>

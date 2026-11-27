@@ -1,6 +1,6 @@
 {
-  "name": "Pointage – Traitement de données",
-  "short_name": "Pointage",
+  "name": "Regressi – version web",
+  "short_name": "Regressi",
   "description": "Traitement de données expérimentales pour les sciences physiques, compatible avec les fichiers .rw3.",
   "lang": "fr",
   "start_url": "./",

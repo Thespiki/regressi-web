@@ -86,3 +86,13 @@ ont été relevés dans Regressi 64 bits (le 27/11/2026) et sont figés dans `te
 - Chronophotographie : image PNG téléchargée (pixels qui diffèrent du fond).
 - Non porté : zoom de la vue, correction de distorsion, plusieurs étalons, réglage
   luminosité/contraste.
+
+## Image, éphémérides, aide
+
+- **Image** (lecture d'intensité) : profil le long d'un segment, moyenne perpendiculaire à l'axe
+  principal comme Regressi. Non porté : zoom de l'image, mesure d'angle, envoi vers Python.
+- **Ephémérides IMCCE** : lecture des VOTable testée sur un fichier construit d'après le code de
+  Regressi ; à vérifier sur un vrai fichier téléchargé depuis le serveur de l'IMCCE. Les
+  colonnes de texte (nom de l'astre) ne sont pas gardées ; pas de graphe polaire.
+- **Aide** : pages HTML de l'aide de Regressi telles quelles (elles décrivent la version
+  Windows : certaines touches et boîtes de dialogue diffèrent).

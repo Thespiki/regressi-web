@@ -4,7 +4,7 @@
  * - pages HTML : réseau d'abord (pour recevoir les mises à jour), cache sinon ;
  * - fichiers de l'application (noms avec empreinte) : cache d'abord.
  */
-const CACHE = 'pointage-__VERSION__'; // remplacé à chaque construction
+const CACHE = 'regressi-__VERSION__'; // remplacé à chaque construction
 const ESSENTIELS = ['./', './index.html', './manifest.webmanifest', './icone.svg'];
 
 // Dès la première visite : la page et tous les fichiers qu'elle référence.
@@ -34,14 +34,21 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || url.origin !== self.location.origin || url.pathname.includes('/api/')) return;
 
   if (req.mode === 'navigate') {
+    // la page de l'application (racine) est rangée sous index.html ; les autres pages
+    // (aide, documentations) sous leur propre adresse
+    const racine = new URL('./', self.location.href).pathname;
+    const app = url.pathname === racine || url.pathname === racine + 'index.html';
+    const cle = app ? './index.html' : req;
     e.respondWith(
       fetch(req)
         .then((rep) => {
-          const copie = rep.clone();
-          caches.open(CACHE).then((c) => c.put('./index.html', copie));
+          if (rep.ok) {
+            const copie = rep.clone();
+            caches.open(CACHE).then((c) => c.put(cle, copie));
+          }
           return rep;
         })
-        .catch(() => caches.match('./index.html', { ignoreVary: true })),
+        .catch(() => caches.match(cle, { ignoreVary: true })),
     );
     return;
   }

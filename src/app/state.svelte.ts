@@ -55,7 +55,7 @@ class AppState {
   fileHandle: FileSystemFileHandle | null = null;
 
   get titre() {
-    const base = 'Pointage – Traitement de données';
+    const base = 'Regressi';
     return this.nomFichier ? `${base} [${this.nomFichier}${this.modifie ? ' *' : ''}]` : base;
   }
 
