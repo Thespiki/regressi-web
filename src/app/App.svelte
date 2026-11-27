@@ -14,10 +14,19 @@
   import { exporterLatex, exporterPython, exporterTableur } from '../core/io/texte';
   import { pasDisponible } from './actions';
   import Rapport from './Rapport.svelte';
+  import AcqSon from './acquisition/AcqSon.svelte';
+  import AcqArduino from './acquisition/AcqArduino.svelte';
+  import Simulation from './acquisition/Simulation.svelte';
   import { viderFile } from './rapport';
 
   let dialogueClavier = $state(false);
   let dialogueRapport = $state(false);
+  let dialogueAcq = $state<'son' | 'arduino-temps' | 'arduino-point' | 'simulation' | null>(null);
+  /** Nouveau document : on prévient si le document ouvert n'est pas enregistré (verifSauve) */
+  function nouveauAcq(d: NonNullable<typeof dialogueAcq>) {
+    if (app.modifie && !confirm('Le document ouvert a été modifié et pas enregistré. Le remplacer quand même ?')) return;
+    dialogueAcq = d;
+  }
   /** Collage : si le navigateur refuse la lecture directe du presse-papiers, zone où coller */
   let dialogueColler = $state<{ titre: string; action: (t: string) => void } | null>(null);
   let texteColle = $state('');
@@ -111,11 +120,19 @@
           label: 'Nouveau',
           sous: [
             { label: 'Clavier', action: () => (dialogueClavier = true) },
-            { label: 'Simulation', action: nd('Nouveau : simulation') },
+            { label: 'Simulation', action: () => nouveauAcq('simulation') },
             { label: 'Presse-Papiers', action: () => coller('Nouveau document : collez le tableau de valeurs', (t) => app.nouveauDepuisTexte(t, 'presse-papiers.rw3')) },
             { label: 'Video', action: nd('Vidéo (sera le module Pointage)') },
-            { label: 'Arduino/micro:bit', action: nd('Arduino / micro:bit') },
-            { label: 'Son', action: nd('Son') },
+            {
+              label: 'Arduino/micro:bit',
+              sous: [
+                { label: 'Oscilloscope', action: nd('Oscilloscope Arduino') },
+                { label: 'Acq. temporelle lente', action: () => nouveauAcq('arduino-temps') },
+                { label: 'Point par point', action: () => nouveauAcq('arduino-point') },
+                { label: 'Wifi', action: nd('Arduino Wifi') },
+              ],
+            },
+            { label: 'Son', action: () => nouveauAcq('son') },
             { label: 'Image', action: nd('Image') },
             { label: 'Ephémérides IMCCE', action: nd('Éphémérides IMCCE') },
           ],
@@ -395,6 +412,14 @@
       </div>
     </div>
   </div>
+{/if}
+
+{#if dialogueAcq === 'son'}
+  <AcqSon fermer={() => (dialogueAcq = null)} />
+{:else if dialogueAcq === 'arduino-temps' || dialogueAcq === 'arduino-point'}
+  <AcqArduino fermer={() => (dialogueAcq = null)} modeInitial={dialogueAcq === 'arduino-point' ? 'point' : 'temps'} />
+{:else if dialogueAcq === 'simulation'}
+  <Simulation fermer={() => (dialogueAcq = null)} />
 {/if}
 
 {#if dialogueRapport}

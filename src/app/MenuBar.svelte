@@ -19,6 +19,7 @@
   let { menus }: { menus: Menu[] } = $props();
   let ouvert = $state<number | null>(null);
   let sousOuvert = $state<string | null>(null);
+  let sous2Ouvert = $state<string | null>(null);
 
   function choisir(it: MenuItem) {
     if (it.sous || it.inactif || it.sep) return;
@@ -72,15 +73,17 @@
                 {#if it.raccourci}<span class="raccourci">{it.raccourci}</span>{/if}
                 {#if it.sous && sousOuvert === `${i}-${k}`}
                   <div class="deroulant sous">
-                    {#each it.sous as s2}
+                    {#each it.sous as s2, j}
                       {#if s2.sep}
                         <div class="sep"></div>
                       {:else}
                         <div
                           class="item"
                           class:inactif={s2.inactif}
+                          class:fleche={!!s2.sous}
                           role="menuitem"
                           tabindex="-1"
+                          onmouseenter={() => (sous2Ouvert = s2.sous ? `${i}-${k}-${j}` : null)}
                           onclick={(e) => {
                             e.stopPropagation();
                             choisir(s2);
@@ -88,6 +91,25 @@
                           onkeydown={(e) => e.key === 'Enter' && choisir(s2)}
                         >
                           <span>{s2.label}</span>
+                          {#if s2.sous && sous2Ouvert === `${i}-${k}-${j}`}
+                            <div class="deroulant sous">
+                              {#each s2.sous as s3}
+                                <div
+                                  class="item"
+                                  class:inactif={s3.inactif}
+                                  role="menuitem"
+                                  tabindex="-1"
+                                  onclick={(e) => {
+                                    e.stopPropagation();
+                                    choisir(s3);
+                                  }}
+                                  onkeydown={(e) => e.key === 'Enter' && choisir(s3)}
+                                >
+                                  <span>{s3.label}</span>
+                                </div>
+                              {/each}
+                            </div>
+                          {/if}
                         </div>
                       {/if}
                     {/each}
