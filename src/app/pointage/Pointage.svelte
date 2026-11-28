@@ -13,6 +13,7 @@
   } from '../../core/pointage/pointage';
   import { luminance, suivreCible, superposerImage } from '../../core/pointage/suivi';
   import { aConvertirDirectement, convertirVideo } from './conversion';
+  import { cadenceMoyenne, cadenceVariable, instantsVideo } from '../../core/pointage/instants';
   import { effacerSession, lireEtat, lireVideo, sauverEtat, sauverVideo, type EtatPointage } from './session';
   import { exporterTexte } from '../files';
 
@@ -39,7 +40,33 @@
   let image = $state(0);
   let lecture = $state(false);
   let chargement = $state('');
-  const nImages = $derived(Math.max(1, Math.floor(duree * cadenceFichier + 1e-6)));
+  /** Instants réels des images (MP4 / MOV), relatifs à la première ; null : cadence supposée constante */
+  let instants = $state<number[] | null>(null);
+  /** Instant de la première image dans la lecture du navigateur */
+  let t0 = 0;
+  let variable = $state(false);
+  /** Fichier lu par le navigateur (après conversion éventuelle) */
+  let fichierLu: File | null = null;
+  const nImages = $derived(instants ? instants.length : Math.max(1, Math.floor(duree * cadenceFichier + 1e-6)));
+
+  /** Instant de lecture visé pour afficher l'image k (milieu de son affichage) */
+  function viseeImage(k: number): number {
+    if (!instants) return (k + 0.5) / cadenceFichier;
+    const a = instants[k], b = instants[k + 1] ?? a + (instants.length > 1 ? instants[k] - instants[k - 1] : 1 / cadenceFichier);
+    return t0 + (a + b) / 2;
+  }
+  /** Image affichée à l'instant de lecture t */
+  function imageA(t: number): number {
+    if (!instants) return Math.floor(t * cadenceFichier);
+    let k = 0;
+    while (k + 1 < instants.length && t0 + instants[k + 1] <= t + 1e-6) k++;
+    return k;
+  }
+  /** Temps physique de l'image k : instant réel, corrigé du ralenti (cadence réelle / cadence du fichier) */
+  function tempsImage(k: number): number {
+    if (!instants) return k / cadenceReelle;
+    return (instants[k] ?? 0) * (cadenceFichier / cadenceReelle);
+  }
 
   // ---- repère et options ----
   let repere = $state<Repere>(repereDefaut(640, 480));
@@ -92,7 +119,7 @@
   let camera = $state(false);
   let enregistre = $state(false);
 
-  const mesures = $derived<Mesures>({ nPoints, origineMobile, lignes });
+  const mesures = $derived<Mesures>({ nPoints, origineMobile, lignes: lignes.map((l) => ({ ...l, t: tempsImage(l.image) })) });
   const k = $derived(echelle(repere));
   const tableau = $derived.by(() => {
     if (!lignes.length || !Number.isFinite(k)) return null;
@@ -140,6 +167,7 @@
     original = v;
     cadenceConnue = e.cadenceConnue;
     converti = e.cadenceConnue != null;
+    fichierLu = v;
     url = URL.createObjectURL(v);
   }
 
@@ -172,6 +200,7 @@
     aRestaurer = null;
     if (!localStorage.getItem('regressi-web-pointage-guide')) guide = true;
     if (!dejaConverti && aConvertirDirectement(f.name)) return void convertir();
+    fichierLu = f;
     url = URL.createObjectURL(f);
     // gardée dans le navigateur pour reprendre après un rechargement
     sauverVideo(f);
@@ -215,7 +244,12 @@
     if (!largeur || !hauteur) return void convertir();
     repere = { ...repereDefaut(largeur, hauteur), longueur: repere.longueur, unite: repere.unite };
     chargement = 'Mesure de la cadence…';
-    const f = cadenceConnue ?? (await mesurerCadence(v));
+    // MP4 / MOV : instant réel de chaque image, lu dans le fichier (cadence variable des téléphones)
+    const inst = fichierLu ? await instantsVideo(fichierLu) : null;
+    instants = inst && inst.length > 1 ? inst : null;
+    variable = !!instants && cadenceVariable(instants);
+    t0 = instants ? await premierInstant(v) : 0;
+    const f = (instants ? cadenceMoyenne(instants) : null) ?? cadenceConnue ?? (await mesurerCadence(v));
     cadenceFichier = f ?? 30;
     cadenceReelle = f ?? 30;
     if (!f) erreur = 'Cadence non détectée : vérifiez le nombre d\'images par seconde.';
@@ -261,6 +295,20 @@
     untrack(sauverEtatCourant);
   });
 
+  /** Instant de lecture de la première image (en général 0) */
+  function premierInstant(v: HTMLVideoElement): Promise<number> {
+    const rvfc = (v as HTMLVideoElement & { requestVideoFrameCallback?: (cb: (t: number, m: { mediaTime: number }) => void) => number }).requestVideoFrameCallback;
+    if (!rvfc) return Promise.resolve(0);
+    return new Promise((ok) => {
+      const fin = setTimeout(() => ok(0), 1500);
+      rvfc.call(v, (_t, m) => {
+        clearTimeout(fin);
+        ok(m.mediaTime < 0.5 ? m.mediaTime : 0);
+      });
+      v.currentTime = 0;
+    });
+  }
+
   /** Les WebM de MediaRecorder (webcam) n'ont pas de durée : on va au bout pour la connaître */
   function dureeReelle(v: HTMLVideoElement): Promise<number> {
     return new Promise((ok) => {
@@ -303,7 +351,7 @@
     const v = video;
     if (!v || !duree) return Promise.resolve();
     image = Math.max(0, Math.min(nImages - 1, Math.round(k)));
-    const t = Math.min(duree - 1e-3, (image + 0.5) / cadenceFichier);
+    const t = Math.min(duree - 1e-3, viseeImage(image));
     return new Promise((ok) => {
       if (Math.abs(v.currentTime - t) < 1e-6) {
         dessiner();
@@ -326,14 +374,14 @@
     if (lecture) {
       v.pause();
       lecture = false;
-      allerA(Math.floor(v.currentTime * cadenceFichier));
+      allerA(imageA(v.currentTime));
       return;
     }
     lecture = true;
     v.play();
     const boucle = () => {
       if (!lecture || !video) return;
-      image = Math.min(nImages - 1, Math.floor(video.currentTime * cadenceFichier));
+      image = Math.min(nImages - 1, imageA(video.currentTime));
       dessiner();
       if (video.ended) lecture = false;
       else requestAnimationFrame(boucle);
@@ -690,7 +738,7 @@
   }
 
   function enregistrerLigne(points: Pt[]) {
-    const l = { t: image / cadenceReelle, image, points };
+    const l = { t: tempsImage(image), image, points };
     const autres = lignes.filter((x) => x.image !== image);
     lignes = [...autres, l].sort((a, b) => a.image - b.image);
   }
@@ -1043,8 +1091,8 @@
         <span class="bulle" style:left="calc({nImages > 1 ? image / (nImages - 1) : 0} * (100% - 16px) + 8px)">Image {image} / {nImages - 1}</span>
       {/if}
     </div>
-    <span>Image {image}/{nImages - 1} — t = {formatNombre(image / cadenceReelle)} s</span>
-    <span class="gris">{largeur}×{hauteur}, {formatNombre(cadenceFichier)} images/s, échelle {Number.isFinite(k) ? formatNombre(k) : '?'} {repere.unite}/pixel — {lignes.length} image(s) pointée(s)</span>
+    <span>Image {image}/{nImages - 1} — t = {formatNombre(tempsImage(image))} s</span>
+    <span class="gris">{largeur}×{hauteur}, {formatNombre(cadenceFichier)} images/s{variable ? ' (cadence variable : instant de chaque image lu dans le fichier)' : ''}, échelle {Number.isFinite(k) ? formatNombre(k) : '?'} {repere.unite}/pixel — {lignes.length} image(s) pointée(s)</span>
   </div>
   {#if guide}
     <div class="guide" role="dialog" aria-label="Mode d'emploi du pointage">

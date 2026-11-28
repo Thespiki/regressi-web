@@ -123,3 +123,14 @@ ont été relevés dans Regressi 64 bits (le 27/11/2026) et sont figés dans `te
 - Fichier > Fermer (absent de Regressi) : retour à l'accueil, la reprise automatique est oubliée.
 - Pointage : réglages avancés repliés, zoom molette / clic droit glissé, trajectoire, suppression
   d'une ligne, tableau en panneau sous 800 px. Le zoom au doigt (pincer) n'est pas géré.
+
+## Fidélité de la conversion vidéo
+
+- Dimensions impaires : bordure noire d'un pixel (à droite, en bas) au lieu d'étirer l'image.
+- MP4 / MOV : l'instant réel de chaque image est lu dans le fichier (tables stts / ctts), ce qui
+  gère la cadence variable des téléphones ; le temps d'une image est corrigé du ralenti si
+  « Images/s » est modifié.
+- Test de bout en bout : outils/fidelite-video.html (serveur de développement, bouton « Lancer »).
+  Vidéo d'origine et convertie mesurées image par image : écart de position 0,001 à 0,003 pixel,
+  écart de temps ≤ 0,33 ms. Le test détecte l'ancien étirement (0,43 pixel).
+- Reste à essayer sur de vraies vidéos de téléphone à cadence variable.

@@ -52,7 +52,8 @@ export async function convertirVideo(f: File, avancement: (texte: string) => voi
     const code = await ff.exec([
       '-i', entree, '-an', '-map', '0:v:0',
       '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '18', '-pix_fmt', 'yuv420p',
-      '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2',
+      // dimensions impaires : une bordure noire d'un pixel à droite ou en bas, sans étirer l'image
+      '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2:0:0:black',
       '-fps_mode', 'passthrough', '-movflags', '+faststart', sortie,
     ]);
     if (code !== 0) throw new Error('ffmpeg ne sait pas lire ce fichier');

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <title>Test : fidélité de la conversion vidéo</title>
+  <style>body { font: 14px system-ui, sans-serif; margin: 20px; } pre { background: #f4f4f4; padding: 10px; } .ok { color: #070; } .ko { color: #b00; }</style>
+</head>
+<body>
+  <h1>Fidélité de la conversion vidéo</h1>
+  <p>
+    Page de vérification (développement seulement, non publiée). Elle fabrique des vidéos où un carré blanc
+    est à une position connue sur chaque image, les fait passer par le convertisseur du site, puis
+    mesure le carré et l'instant de chaque image dans la vidéo convertie.
+  </p>
+  <button id="lancer">Lancer le test</button>
+  <pre id="sortie">…</pre>
+  <script type="module" src="./fidelite-video.ts"></script>
+</body>
+</html>
