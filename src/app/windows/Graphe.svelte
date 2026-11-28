@@ -15,6 +15,13 @@
   /** secondaire : second graphe ou graphe des résidus, sans volet de modélisation */
   let { ctx = ctxVariables, secondaire = false, residus = false }: { ctx?: ContexteGraphe; secondaire?: boolean; residus?: boolean } = $props();
   let menuGraphes = $state(false);
+  let menuVecteurs = $state(false);
+  /** Menu Vecteurs (VecteursMenu) */
+  const CHOIX_VECTEURS: [string, boolean, boolean][] = [
+    ['Vitesse', true, false], ['Accélération', false, true], ['Vitesse et accélération', true, true], ['Pas de vecteurs', false, false],
+  ];
+  /** Menu local du graphe (clic droit, MenuAxes) */
+  let menuLocal = $state<{ x: number; y: number } | null>(null);
   /** Dialogue « Changement d'origine » (origineu.pas) */
   let origine = $state<{ x0: number } | null>(null);
 
@@ -34,10 +41,10 @@
 
   // ---- Outils (menu « Outils » de graphvar.dfm) et échelle ----
   type Outil = 'standard' | 'texte' | 'ligne' | 'gomme' | 'reticule' | 'lissage' | 'donnees' | 'modele' | 'tangente' | 'origine' | 'loupe';
-  const MENU_OUTILS: [Outil, string][] = [
-    ['standard', 'Standard'], ['texte', 'Texte'], ['ligne', 'Ligne'], ['gomme', 'Gomme(s)'],
-    ['reticule', 'Réticule libre'], ['lissage', 'Réticule lissage'], ['donnees', 'Réticule données'], ['modele', 'Réticule modèle'], ['tangente', 'Tangente'],
-    ['origine', 'Origine abscisse'],
+  const MENU_OUTILS: ([Outil, string] | null)[] = [
+    ['standard', 'Standard'], ['texte', 'Texte'], ['ligne', 'Ligne'], ['gomme', 'Gomme(s)'], null,
+    ['reticule', 'Réticule libre'], ['lissage', 'Réticule lissage'], ['donnees', 'Réticule données'], null,
+    ['modele', 'Réticule modèle'], ['tangente', 'Tangente'], ['origine', 'Origine abscisse'],
   ];
   let outil = $state<Outil>('standard');
   let outilAvantLoupe: Outil = 'standard';
@@ -210,13 +217,32 @@
   const fleches = $derived.by(() => {
     ctx.version;
     const ws = ctx.ws;
-    if (residus || ctx.parametres || !ws || (!app.vecteurVitesse && !app.vecteurAcceleration) || ctx.axesY.length !== 1) return null;
+    if (!trajectoire || !ws || (!app.vecteurVitesse && !app.vecteurAcceleration)) return null;
     const gt = ws.variables[0], gx = ws.byName(ctx.axeX), gy = ws.byName(ctx.axesY[0]);
     const d = ws.pages[ctx.page];
     if (!gt || !gx || !gy || gx === gt || !d) return null;
     const t = d.vars.get(gt.id), x = d.vars.get(gx.id), y = d.vars.get(gy.id);
     if (!t || !x || !y) return null;
     return { x, y, ...vecteursCinematiques(t, x, y) };
+  });
+
+  /** Trajectoire y(x) : ni l'abscisse ni l'ordonnée n'est la variable de contrôle (bouton Vecteurs) */
+  const trajectoire = $derived.by(() => {
+    ctx.version;
+    const ws = ctx.ws;
+    if (residus || ctx.parametres || !ws || ctx.axesY.length !== 1) return false;
+    const t = ws.variables[0]?.nom;
+    return !!t && ctx.axeX !== t && ctx.axesY[0] !== t;
+  });
+
+  /** Incertitudes définies pour l'abscisse ou une ordonnée (IncertBtn.enabled := avecIncert) */
+  const avecIncert = $derived.by(() => {
+    ctx.version;
+    const ws = ctx.ws;
+    return !!ws && [ctx.axeX, ...ctx.axesY].some((n) => {
+      const g = ws.byName(n);
+      return !!g && !!ws.colonneIncertitude(ctx.page, g);
+    });
   });
 
   /** Flèches de longueur proportionnelle, la plus grande valant 12 % du graphe */
@@ -541,6 +567,8 @@
       }
       trace = null;
       menuOutils = false;
+      menuVecteurs = false;
+      menuLocal = null;
     }
   }
 
@@ -702,17 +730,53 @@
 
   function copierGraphe() {
     canvas?.toBlob((b) => {
-      if (b && navigator.clipboard && 'ClipboardItem' in window) {
+      if (!b) return;
+      if (navigator.clipboard && 'ClipboardItem' in window) {
         navigator.clipboard.write([new ClipboardItem({ 'image/png': b })]).then(
           () => app.info('Graphe copié dans le presse-papiers'),
-          () => app.info('Copie impossible dans ce navigateur', 'erreur'),
+          () => enregistrerGraphe(),
         );
-      }
+      } else enregistrerGraphe();
     });
+  }
+
+  /** Enregistrer graphe : image PNG */
+  function enregistrerGraphe() {
+    canvas?.toBlob((b) => {
+      if (!b) return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(b);
+      a.download = (app.nomFichier || 'graphe').replace(/\.[^.]*$/, '') + '-graphe.png';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    }, 'image/png');
+  }
+
+  /** Imprimer graphe : l'image seule dans une fenêtre d'impression */
+  function imprimerGraphe() {
+    if (!canvas) return;
+    const w = window.open('', '_blank');
+    if (!w) return void app.info('Fenêtre d’impression bloquée par le navigateur', 'erreur');
+    const img = w.document.createElement('img');
+    img.src = canvas.toDataURL('image/png');
+    img.style.width = '100%';
+    w.document.title = app.titre;
+    w.document.body.style.margin = '0';
+    w.document.body.append(img);
+    img.onload = () => {
+      w.focus();
+      w.print();
+    };
+  }
+
+  function ouvrirMenuLocal(e: MouseEvent) {
+    e.preventDefault();
+    const r = zone!.getBoundingClientRect();
+    menuLocal = { x: e.clientX - r.left, y: e.clientY - r.top };
   }
 </script>
 
-<svelte:window onmouseup={relache} onkeydown={touche} />
+<svelte:window onmouseup={relache} onkeydown={touche} onclick={(e) => { if (menuLocal && !(e.target as HTMLElement).closest('.menu-local')) menuLocal = null; }} />
 
 <div class="fenetre">
   <div class="graphe-corps">
@@ -740,8 +804,10 @@
           <button class="bouton" class:actif={outil !== 'standard' || menuOutils} onclick={() => (menuOutils = !menuOutils)}>{@html ICONES.outils}Outils</button>
           {#if menuOutils}
             <div class="liste-outils" role="menu">
-              {#each MENU_OUTILS as [o, nom]}
-                <button role="menuitemradio" aria-checked={outil === o} class:coche={outil === o} onclick={() => choisirOutil(o)}>{nom}</button>
+              {#each MENU_OUTILS as item}
+                {#if item}
+                  <button role="menuitemradio" aria-checked={outil === item[0]} class:coche={outil === item[0]} onclick={() => choisirOutil(item[0])}>{item[1]}</button>
+                {:else}<hr />{/if}
               {/each}
               <hr />
               <button onclick={() => { tangentes = []; menuOutils = false; }} disabled={!tangentes.length}>RàZ tangentes</button>
@@ -752,12 +818,9 @@
         </span>
         {#if !secondaire}<button class="bouton" class:actif={ctx.voletModele} onclick={() => (ctx.voletModele = !ctx.voletModele)}>{@html ICONES.modele}Modél.</button>{/if}
         <button class="bouton" class:actif={coord} title="Coordonnées du graphe : abscisse, ordonnées, représentation" onclick={() => (coord = true)}>{@html ICONES.coord}Coord.</button>
-        <button class="bouton" class:actif={ctx.afficheIncert} title="Afficher les incertitudes" onclick={() => {
-          const ws = ctx.ws;
-          const ok = ws && [ctx.axeX, ...ctx.axesY].some((n) => { const g = ws.byName(n); return g && ws.colonneIncertitude(ctx.page, g); });
-          if (!ok && !ctx.afficheIncert) app.info('Incertitudes non définies', 'erreur');
-          else ctx.afficheIncert = !ctx.afficheIncert;
-        }}>{@html ICONES.incert}Incert.</button>
+        <button class="bouton" class:actif={ctx.afficheIncert && avecIncert} disabled={!avecIncert}
+          title={avecIncert ? 'Tracé des incertitudes' : 'Pas d’incertitudes définies pour ces grandeurs'}
+          onclick={() => (ctx.afficheIncert = !ctx.afficheIncert)}>{@html ICONES.incert}Incert.</button>
         <span class="sep"></span>
         <button class="bouton" title="Échelle automatique" onclick={() => { vue = null; pileVues = []; ctx.rafraichir(); }}>{@html ICONES.auto}Auto</button>
         <button class="bouton" class:actif={outil === 'loupe'} title="Loupe : tracer le rectangle à agrandir" onclick={() => { if (outil !== 'loupe') outilAvantLoupe = outil; outil = 'loupe'; fugitif = null; }}>{@html ICONES.loupe}Loupe</button>
@@ -779,12 +842,22 @@
                   menuGraphes = false;
                 }}>Résidus</button>
                 <button class:coche={app.identifierPages} disabled={!ctx.superposePages} title="Légende des pages superposées" onclick={() => { app.identifierPages = !app.identifierPages; menuGraphes = false; }}>Identifier pages</button>
-                <hr />
-                <button class:coche={app.vecteurVitesse} title="Vecteurs vitesse sur la trajectoire y(x)" onclick={() => { app.vecteurVitesse = !app.vecteurVitesse; menuGraphes = false; }}>Vecteurs vitesse</button>
-                <button class:coche={app.vecteurAcceleration} title="Vecteurs accélération sur la trajectoire y(x)" onclick={() => { app.vecteurAcceleration = !app.vecteurAcceleration; menuGraphes = false; }}>Vecteurs accélération</button>
               </div>
             {/if}
           </span>
+          {#if trajectoire}
+            <span class="menu-outils">
+              <button class="bouton" class:actif={menuVecteurs || app.vecteurVitesse || app.vecteurAcceleration} title="Vecteurs : tracé des vecteurs vitesse et accélération" onclick={() => (menuVecteurs = !menuVecteurs)}>{@html ICONES.vecteurs}Vecteurs</button>
+              {#if menuVecteurs}
+                <div class="liste-outils" role="menu">
+                  {#each CHOIX_VECTEURS as [nom, v, a]}
+                    <button role="menuitemradio" aria-checked={app.vecteurVitesse === v && app.vecteurAcceleration === a} class:coche={app.vecteurVitesse === v && app.vecteurAcceleration === a}
+                      onclick={() => { app.vecteurVitesse = v; app.vecteurAcceleration = a; menuVecteurs = false; }}>{nom}</button>
+                  {/each}
+                </div>
+              {/if}
+            </span>
+          {/if}
         {/if}
         <button class="bouton" onclick={copierGraphe}>{@html ICONES.copiergr}Copier gr.</button>
       </div>
@@ -804,7 +877,18 @@
       {/if}
       <div class="zone-graphes" class:dessous={app.nGraphes === 'dessous'}>
       <div class="graphe-canvas" bind:this={zone}>
-        <canvas bind:this={canvas} onmousemove={bouge} onmousedown={appuie} onmouseleave={() => { curseur = null; fugitif = null; }}></canvas>
+        <canvas bind:this={canvas} onmousemove={bouge} onmousedown={appuie} oncontextmenu={residus ? undefined : ouvrirMenuLocal} onmouseleave={() => { curseur = null; fugitif = null; }}></canvas>
+        {#if menuLocal}
+          <div class="liste-outils menu-local" role="menu" style:left="{menuLocal.x}px" style:top="{menuLocal.y}px">
+            <button onclick={() => { menuLocal = null; coord = true; }}>Coordonnées</button>
+            {#if !secondaire}<button class:coche={ctx.voletModele} onclick={() => { menuLocal = null; ctx.voletModele = !ctx.voletModele; }}>Modélisation</button>{/if}
+            <button class:coche={ctx.afficheIncert && avecIncert} disabled={!avecIncert} onclick={() => { menuLocal = null; ctx.afficheIncert = !ctx.afficheIncert; }}>Tracé des incertitudes</button>
+            <hr />
+            <button onclick={() => { menuLocal = null; copierGraphe(); }}>Copier graphe</button>
+            <button onclick={() => { menuLocal = null; enregistrerGraphe(); }}>Enregistrer graphe</button>
+            <button onclick={() => { menuLocal = null; imprimerGraphe(); }}>Imprimer graphe</button>
+          </div>
+        {/if}
         {#if legendePages.length}
           <div class="legende-pages">
             {#each legendePages as l}<div style:color={l.couleur}>{l.texte}</div>{/each}
@@ -891,6 +975,7 @@
   .liste-outils button { text-align: left; border: none; background: none; padding: 4px 10px 4px 24px; font-size: 14px; position: relative; }
   .liste-outils button:hover:not(:disabled) { background: #e5f1fb; }
   .liste-outils button.coche::before { content: '•'; position: absolute; left: 10px; }
+  .menu-local { position: absolute; top: auto; }
   .liste-outils hr { margin: 2px 0; border: none; border-top: 1px solid #ddd; }
   .echelle-manuelle input { width: 110px; }
   .echelle-manuelle table { border-collapse: collapse; }

@@ -35,6 +35,7 @@ export const ICONES: Record<string, string> = {
   zoomar: s('<circle cx="8" cy="8" r="5" fill="#fff" stroke="#333"/><path d="M12 12l5 5" stroke="#333" stroke-width="2"/><path d="M5.5 8h5" stroke="#333"/>'),
   manuel: s('<rect x="2.5" y="2.5" width="15" height="15" fill="#e8f0c0" stroke="#333"/><path d="M5 14l4-6 3 3 3-5" stroke="#c00"/>'),
   graphes: s('<rect x="2.5" y="2.5" width="15" height="15" fill="#fff" stroke="#1d4f91"/><path d="M5 15l3-8 3 5 4-8" stroke="#1d4f91"/>'),
+  vecteurs: s('<path d="M3 16l11-11M14 5h-5M14 5v5" stroke="#008000" stroke-width="1.6" fill="none"/>'),
   animation: s('<rect x="2.5" y="4" width="15" height="12" fill="#fff" stroke="#c00"/><path d="M8 7v6l5-3z" fill="#c00" stroke="none"/>'),
   copiergr: s('<rect x="3" y="3" width="9" height="11" fill="#fff" stroke="#333"/><rect x="8" y="6" width="9" height="11" fill="#fff" stroke="#c00"/><path d="M10 15l2-4 2 2 2-4" stroke="#c00"/>'),
   premiere: s('<path d="M5 4v12M15 4l-7 6 7 6z" fill="#333" stroke="#333"/>'),
