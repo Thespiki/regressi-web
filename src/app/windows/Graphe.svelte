@@ -1,5 +1,6 @@
 <script lang="ts">
   /** Fenêtre « Graphe » des variables (graphvar.pas). */
+  import { untrack } from 'svelte';
   import { app } from '../state.svelte';
   import { ICONES } from '../icons';
   import { bornesAuto, couleurDelphi, dessiner, type Courbe, type Repere } from '../graph/plot';
@@ -20,6 +21,137 @@
   const CHOIX_VECTEURS: [string, boolean, boolean][] = [
     ['Vitesse', true, false], ['Accélération', false, true], ['Vitesse et accélération', true, true], ['Pas de vecteurs', false, false],
   ];
+  // ---- Animation (PanelAnimation de graphvar) ----
+  type ModeAnim = 'aucune' | 'temps' | 'param';
+  let menuAnim = $state(false);
+  let anim = $state<ModeAnim>('aucune');
+  /** Animation=f(temps) : indice de la mesure courante (NumeroAnim) */
+  let animIndex = $state(0);
+  let boucle = $state(false);
+  /** Trace : les points déjà parcourus restent affichés */
+  let traceAnim = $state(true);
+  /** Lignes figées : la ligne entière est tracée, seuls les points sont animés */
+  let lignesFigees = $state(false);
+  /** Vitesse (NbreTickBar) : délai = (1 + 10 − vitesse) × 55 ms */
+  let vitesseAnim = $state(7);
+  let animTimer: ReturnType<typeof setTimeout> | null = null;
+  let enLecture = $state(false);
+  const PAS_PARAM = 50;
+  interface ParamAnim { col: number; nom: string; unite: string; debut: number; fin: number; pos: number }
+  let paramsAnim = $state<ParamAnim[]>([]);
+  let paramCourant = $state(0);
+
+  /** Constantes expérimentales de la page (NbreConstExp) : grandeurs animables */
+  function constantesAnimables(): ParamAnim[] {
+    const ws = ctx.ws;
+    if (!ws || !app.doc) return [];
+    const doc = app.doc;
+    return ws.grandeurs
+      .filter((g) => g.kind === 'constante' && !g.calculee && g.colExp >= 0)
+      .slice(0, 6)
+      .map((g) => {
+        // de la valeur de la première page à celle de la dernière (setAnimManuelle)
+        let debut = doc.pages[0]?.constValeurs[g.colExp] ?? NaN;
+        let fin = doc.pages[doc.pages.length - 1]?.constValeurs[g.colExp] ?? NaN;
+        if (!Number.isFinite(debut)) debut = 1;
+        if (!Number.isFinite(fin)) fin = debut + 1;
+        if (fin < debut) [debut, fin] = [fin, debut];
+        if (fin === debut) fin = debut === 0 ? 1 : debut + Math.abs(debut);
+        const v = doc.pages[ctx.page]?.constValeurs[g.colExp] ?? debut;
+        const pos = Number.isFinite(v) ? Math.round(((v - debut) / (fin - debut)) * PAS_PARAM) : 0;
+        return { col: g.colExp, nom: g.nom, unite: g.unite, debut, fin, pos: Math.max(0, Math.min(PAS_PARAM, pos)) };
+      });
+  }
+
+  function choisirAnimation(m: ModeAnim) {
+    menuAnim = false;
+    arreterAnim();
+    if (m === 'param') {
+      paramsAnim = constantesAnimables();
+      if (!paramsAnim.length) return void app.info('Animation=f(param) : la page n’a pas de paramètre expérimental', 'erreur');
+      paramCourant = 0;
+    }
+    anim = m;
+    if (m === 'temps') animIndex = 0;
+  }
+
+  const nMesures = $derived(ctx.ws?.pages[ctx.page]?.nmes ?? 0);
+  const valeurParam = (q: ParamAnim) => q.debut + ((q.fin - q.debut) * q.pos) / PAS_PARAM;
+
+  function appliquerParam(q: ParamAnim) {
+    app.setConstante(ctx.page, q.col, valeurParam(q));
+  }
+
+  /** Pas suivant ou précédent (ParamSuivant / ParamPrecedent) ; faux en fin d'animation */
+  function pasAnim(sens: 1 | -1): boolean {
+    if (anim === 'temps') {
+      const n = nMesures;
+      let i = animIndex + sens;
+      if (i < 0 || i > n - 1) {
+        if (!boucle) return false;
+        i = sens > 0 ? 0 : n - 1;
+      }
+      animIndex = i;
+      return true;
+    }
+    const q = paramsAnim[paramCourant];
+    if (!q) return false;
+    let k = q.pos + sens;
+    if (k < 0 || k > PAS_PARAM) {
+      if (!boucle) return false;
+      k = sens > 0 ? 0 : PAS_PARAM;
+    }
+    q.pos = k;
+    appliquerParam(q);
+    return true;
+  }
+
+  function allerAnim(fin: boolean) {
+    arreterAnim();
+    if (anim === 'temps') animIndex = fin ? Math.max(0, nMesures - 1) : 0;
+    else {
+      const q = paramsAnim[paramCourant];
+      if (!q) return;
+      q.pos = fin ? PAS_PARAM : 0;
+      appliquerParam(q);
+    }
+  }
+
+  /** Animation en continu (AvanceRapide / RetourRapide : repart du début ou de la fin) */
+  function lancerAnim(sens: 1 | -1) {
+    allerAnim(sens < 0);
+    enLecture = true;
+    const tic = () => {
+      if (!enLecture) return;
+      if (!pasAnim(sens)) return void (enLecture = false);
+      animTimer = setTimeout(tic, (1 + 10 - vitesseAnim) * 55);
+    };
+    animTimer = setTimeout(tic, (1 + 10 - vitesseAnim) * 55);
+  }
+
+  function arreterAnim() {
+    enLecture = false;
+    if (animTimer) clearTimeout(animTimer);
+    animTimer = null;
+  }
+
+  $effect(() => () => arreterAnim());
+
+  /** Courbes affichées pendant l'animation temporelle : points jusqu'à la mesure courante */
+  function courbesAnimees(cs: Courbe[]): Courbe[] {
+    if (anim !== 'temps') return cs;
+    const i = animIndex;
+    const debut = traceAnim ? 0 : i;
+    const out: Courbe[] = [];
+    for (const k of cs) {
+      const y = new Float64Array(k.y.length).fill(NaN);
+      for (let j = debut; j <= i && j < y.length; j++) y[j] = k.y[j];
+      if (lignesFigees && k.ligne) out.push({ ...k, points: false });
+      out.push({ ...k, y, points: true, ligne: !lignesFigees && k.ligne, ux: undefined, uy: undefined });
+    }
+    return out;
+  }
+
   /** Menu local du graphe (clic droit, MenuAxes) */
   let menuLocal = $state<{ x: number; y: number } | null>(null);
   /** Dialogue « Changement d'origine » (origineu.pas) */
@@ -73,6 +205,8 @@
     reticules = [];
     tangentes = [];
     dessins = [];
+    anim = 'aucune';
+    untrack(arreterAnim);
   });
 
   $effect(() => {
@@ -309,7 +443,8 @@
       const [ymin, ymax] = bornesAuto(c.courbes.map((k) => k.y), true);
       b = { xmin, xmax, ymin, ymax };
     }
-    repere = dessiner(ctx, w, h, { nomX: c.nomX, nomY: c.nomY, grille: c.grille, ...b }, [...c.courbes, ...c.modeles]);
+    const visibles = courbesAnimees(c.courbes);
+    repere = dessiner(ctx, w, h, { nomX: c.nomX, nomY: c.nomY, grille: c.grille, ...b }, [...visibles, ...c.modeles]);
     // Repère orthonormé (option ORTHO, données de pointage vidéo) : même échelle sur les deux axes
     if (!vue && orthonorme()) {
       const r0 = repere;
@@ -319,7 +454,7 @@
         const cx = (b.xmin + b.xmax) / 2, cy = (b.ymin + b.ymax) / 2;
         const dx = (k * (r0.droite - r0.gauche)) / 2, dy = (k * (r0.bas - r0.haut)) / 2;
         b = { xmin: cx - dx, xmax: cx + dx, ymin: cy - dy, ymax: cy + dy };
-        repere = dessiner(ctx, w, h, { nomX: c.nomX, nomY: c.nomY, grille: c.grille, ...b }, [...c.courbes, ...c.modeles]);
+        repere = dessiner(ctx, w, h, { nomX: c.nomX, nomY: c.nomY, grille: c.grille, ...b }, [...visibles, ...c.modeles]);
       }
     }
     bornesCourantes = b;
@@ -569,6 +704,8 @@
       menuOutils = false;
       menuVecteurs = false;
       menuLocal = null;
+      menuAnim = false;
+      arreterAnim();
     }
   }
 
@@ -845,6 +982,16 @@
               </div>
             {/if}
           </span>
+          <span class="menu-outils">
+            <button class="bouton" class:actif={menuAnim || anim !== 'aucune'} title="Animation" onclick={() => (menuAnim = !menuAnim)}>{@html ICONES.animation}Animation</button>
+            {#if menuAnim}
+              <div class="liste-outils" role="menu">
+                <button role="menuitemradio" aria-checked={anim === 'aucune'} class:coche={anim === 'aucune'} onclick={() => choisirAnimation('aucune')}>Pas d'animation</button>
+                <button role="menuitemradio" aria-checked={anim === 'temps'} class:coche={anim === 'temps'} onclick={() => choisirAnimation('temps')}>Animation=f({ctx.ws?.variables[0]?.nom ?? 't'})</button>
+                <button role="menuitemradio" aria-checked={anim === 'param'} class:coche={anim === 'param'} onclick={() => choisirAnimation('param')}>Animation=f(param)</button>
+              </div>
+            {/if}
+          </span>
           {#if trajectoire}
             <span class="menu-outils">
               <button class="bouton" class:actif={menuVecteurs || app.vecteurVitesse || app.vecteurAcceleration} title="Vecteurs : tracé des vecteurs vitesse et accélération" onclick={() => (menuVecteurs = !menuVecteurs)}>{@html ICONES.vecteurs}Vecteurs</button>
@@ -874,6 +1021,36 @@
           </label>
         {/if}
       </div>
+      {/if}
+      {#if anim !== 'aucune' && !secondaire && !residus}
+        {@const t0 = ctx.ws?.variables[0]}
+        {@const tv = t0 ? ctx.ws?.pages[ctx.page]?.vars.get(t0.id)?.[animIndex] : undefined}
+        <div class="panneau-anim">
+          <div class="commandes-anim">
+            <button title="Premier graphe" aria-label="Début" onclick={() => allerAnim(false)}>⏮</button>
+            <button title="Animation en décroissant" aria-label="Animation arrière" onclick={() => lancerAnim(-1)}>⏪</button>
+            <button title="Graphe précédent" aria-label="Précédent" onclick={() => { arreterAnim(); pasAnim(-1); }}>◀</button>
+            <button title="Stop : arrêt de l'animation" aria-label="Stop" class:actif={!enLecture} onclick={arreterAnim}>■</button>
+            <button title="Graphe suivant" aria-label="Suivant" onclick={() => { arreterAnim(); pasAnim(1); }}>▶</button>
+            <button title="Animation en croissant" aria-label="Animation" class:actif={enLecture} onclick={() => lancerAnim(1)}>⏩</button>
+            <button title="Dernier graphe" aria-label="Fin" onclick={() => allerAnim(true)}>⏭</button>
+          </div>
+          {#if anim === 'temps'}
+            <input class="glissiere" type="range" min="0" max={Math.max(0, nMesures - 1)} value={animIndex} oninput={(e) => { arreterAnim(); animIndex = Number(e.currentTarget.value); }} />
+            <span class="temps-anim">{t0?.nom ?? 't'} = {tv !== undefined ? formatNombre(tv) : '?'} {t0?.unite ?? ''}</span>
+            <label title="Les points déjà parcourus restent affichés"><input type="checkbox" bind:checked={traceAnim} /> Trace</label>
+            <label title="Animation des points, les lignes ne sont pas animées"><input type="checkbox" bind:checked={lignesFigees} /> Lignes figées</label>
+          {:else}
+            {#each paramsAnim as q, i}
+              <div class="param-anim" class:courant={i === paramCourant} role="button" tabindex="0" onclick={() => (paramCourant = i)} onkeydown={() => {}}>
+                <span>{q.nom} = {formatNombre(valeurParam(q))} {q.unite} [{formatNombre(q.debut)} ; {formatNombre(q.fin)}]</span>
+                <input type="range" min="0" max={PAS_PARAM} value={q.pos} oninput={(e) => { arreterAnim(); paramCourant = i; q.pos = Number(e.currentTarget.value); appliquerParam(q); }} />
+              </div>
+            {/each}
+          {/if}
+          <label title="Animation en continu"><input type="checkbox" bind:checked={boucle} /> Bouclage</label>
+          <label class="vitesse" title="Vitesse de l'animation">Vitesse <input type="range" min="0" max="10" bind:value={vitesseAnim} /></label>
+        </div>
       {/if}
       <div class="zone-graphes" class:dessous={app.nGraphes === 'dessous'}>
       <div class="graphe-canvas" bind:this={zone}>
@@ -976,6 +1153,16 @@
   .liste-outils button:hover:not(:disabled) { background: #e5f1fb; }
   .liste-outils button.coche::before { content: '•'; position: absolute; left: 10px; }
   .menu-local { position: absolute; top: auto; }
+  .panneau-anim { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 3px 8px; background: #f3f3f3; border-bottom: 1px solid #ccc; font-size: 13px; }
+  .commandes-anim { display: flex; gap: 2px; }
+  .commandes-anim button { width: 30px; height: 26px; padding: 0; font-size: 13px; color: #1d4f91; }
+  .commandes-anim button.actif { background: #d6e4f5; }
+  .glissiere { flex: 1 1 160px; min-width: 120px; }
+  .temps-anim { min-width: 90px; font-weight: bold; }
+  .param-anim { display: flex; flex-direction: column; padding: 2px 6px; border: 1px solid #ccc; border-radius: 3px; background: #fafafa; cursor: pointer; }
+  .param-anim.courant { background: #fff; border-color: #1d4f91; }
+  .param-anim input { width: 180px; }
+  .vitesse input { width: 80px; vertical-align: middle; }
   .liste-outils hr { margin: 2px 0; border: none; border-top: 1px solid #ddd; }
   .echelle-manuelle input { width: 110px; }
   .echelle-manuelle table { border-collapse: collapse; }

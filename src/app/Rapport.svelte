@@ -72,7 +72,7 @@
       <textarea id="rapport-msg" bind:value={message} rows="8" maxlength="8000"></textarea>
       <label>
         E-mail pour vous répondre (facultatif)
-        <input type="email" bind:value={email} maxlength="200" placeholder="prenom.nom@ac-academie.fr" />
+        <input type="email" bind:value={email} maxlength="200" placeholder="votre.adresse@example.com" />
       </label>
       <label class:inactif={!app.doc}>
         <input type="checkbox" bind:checked={joindreFichier} disabled={!app.doc} /> Joindre le fichier ouvert {app.nomFichier ? `(${app.nomFichier})` : ''}
