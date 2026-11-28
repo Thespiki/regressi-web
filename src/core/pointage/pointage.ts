@@ -178,3 +178,18 @@ export function cadenceDepuisInstants(instants: number[]): number | null {
   }
   return Number.isFinite(proche) ? proche : Math.round(f * 100) / 100;
 }
+
+/**
+ * Tableau des mesures en texte : noms, unités puis valeurs.
+ * Tabulations pour le presse-papiers (Regressi, tableur), « ; » et virgule décimale pour un CSV français.
+ */
+export function texteTableau(t: { noms: string[]; unites: string[]; colonnes: number[][] }, sep = '\t', virgule = true): string {
+  const nombre = (v: number) => {
+    const s = Number.isFinite(v) ? String(Number(v.toPrecision(7))) : '';
+    return virgule ? s.replace('.', ',') : s;
+  };
+  const n = t.colonnes[0]?.length ?? 0;
+  const lignes = [t.noms.join(sep), t.unites.join(sep)];
+  for (let i = 0; i < n; i++) lignes.push(t.colonnes.map((c) => nombre(c[i])).join(sep));
+  return lignes.join('\r\n') + '\r\n';
+}

@@ -104,3 +104,12 @@ ont été relevés dans Regressi 64 bits (le 27/11/2026) et sont figés dans `te
   jsDelivr la première fois : il faut une connexion Internet pour la première conversion.
   Testé sur AVI (XviD), WMV, FLV, MPG, MKV et MOV HEVC générés ; à essayer sur de vraies vidéos
   de téléphone (ralentis 120/240 images/s, cadence variable) et sur de gros fichiers (mémoire).
+
+## Pointage : guide, verrouillage, reprise
+
+- Boutons ① Origine / ② Étalon / ③ Mesurer / ④ Traiter, avec ✓ quand l'étape est faite ; guide
+  (« ? Guide ») affiché à la première ouverture. Pendant la mesure, le repère est verrouillé.
+- Copier (tabulations, virgule décimale) et CSV (« ; »), testés en développement.
+- Le travail est gardé dans le navigateur : document Regressi (localStorage) et vidéo de pointage
+  (IndexedDB, jusqu'à 1,5 Go). Rechargement testé. « ↩ Regressi » cache le pointage sans le fermer.
+- À vérifier : très grosses vidéos (quota du navigateur), navigation privée (rien n'est gardé).

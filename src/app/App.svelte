@@ -25,6 +25,7 @@
   import Pointage from './pointage/Pointage.svelte';
   import ImageIntensite from './pointage/ImageIntensite.svelte';
   import { prefs, type Disposition } from './preferences.svelte';
+  import { lireEtat as etatPointage } from './pointage/session';
 
   let dialogueClavier = $state(false);
   let dialogueRapport = $state(false);
@@ -135,12 +136,20 @@
   $effect(() => {
     const id = setInterval(() => app.sauvegardeAuto(), 60_000);
     const cache = () => document.visibilityState === 'hidden' && app.sauvegardeAuto();
+    const quitte = () => app.sauvegardeAuto();
     document.addEventListener('visibilitychange', cache);
+    window.addEventListener('pagehide', quitte);
     return () => {
       clearInterval(id);
       document.removeEventListener('visibilitychange', cache);
+      window.removeEventListener('pagehide', quitte);
     };
   });
+
+  // Au chargement : on reprend là où on en était (document et pointage vidéo)
+  if (!app.doc) app.restaurerSession();
+  const pointagePrecedent = etatPointage();
+  if (pointagePrecedent && !app.pointage) app.ouvrirPointage(null, pointagePrecedent.visible !== false);
 
   $effect(() => {
     document.title = app.titre;
@@ -188,7 +197,7 @@
             { label: 'Clavier', action: () => (dialogueClavier = true) },
             { label: 'Simulation', action: () => nouveauAcq('simulation') },
             { label: 'Presse-Papiers', action: () => coller('Nouveau document : collez le tableau de valeurs', (t) => app.nouveauDepuisTexte(t, 'presse-papiers.rw3')) },
-            { label: 'Video', action: () => (app.module = { genre: 'video', fichier: null }) },
+            { label: 'Video', action: () => (app.ouvrirPointage()) },
             {
               label: 'Arduino/micro:bit',
               sous: [
@@ -425,7 +434,7 @@
           <div class="actions">
             <button onclick={() => ouvrirFichier()}>Ouvrir un fichier… (F3)</button>
             <button onclick={() => (dialogueClavier = true)}>Nouveau : saisie au clavier</button>
-            <button onclick={() => (app.module = { genre: 'video', fichier: null })}>Pointage vidéo</button>
+            <button onclick={() => (app.ouvrirPointage())}>Pointage vidéo</button>
             <button onclick={() => (app.module = { genre: 'image', fichier: null })}>Image</button>
             <a class="bouton-lien" href="aide/index.html" target="_blank" rel="noopener">Aide (F1)</a>
           </div>
@@ -558,9 +567,13 @@
 {#if dialogueOptions}
   <Options fermer={() => (dialogueOptions = false)} />
 {/if}
-{#if app.module?.genre === 'video'}
-  <Pointage fermer={() => (app.module = null)} fichier={app.module.fichier} />
-{:else if app.module?.genre === 'image'}
+{#if app.pointage}
+  <Pointage fermer={() => (app.pointage = null)} cacher={() => app.pointage && (app.pointage.visible = false)} fichier={app.pointage.fichier} visible={app.pointage.visible} />
+  {#if !app.pointage.visible}
+    <button class="retour-pointage" onclick={() => app.ouvrirPointage()} title="Le pointage vidéo est resté ouvert : y revenir">▶ Revenir au pointage</button>
+  {/if}
+{/if}
+{#if app.module?.genre === 'image'}
   <ImageIntensite fermer={() => (app.module = null)} fichier={app.module.fichier} />
 {/if}
 

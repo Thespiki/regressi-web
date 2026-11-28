@@ -49,7 +49,15 @@ class AppState {
   identifierPages = $state(false);
   vecteurVitesse = $state(false);
   /** Fenêtre de pointage vidéo ou de lecture d'intensité d'une image, avec le fichier à ouvrir */
-  module = $state<{ genre: 'video' | 'image'; fichier: File | null } | null>(null);
+  module = $state<{ genre: 'image'; fichier: File | null } | null>(null);
+  /** Pointage vidéo : reste ouvert (caché) quand on revient à Regressi */
+  pointage = $state<{ fichier: File | null; visible: boolean } | null>(null);
+
+  /** Ouvre le pointage, ou le ramène s'il est caché ; avec une vidéo, la charge */
+  ouvrirPointage(fichier: File | null = null, visible = true) {
+    if (this.pointage && !fichier) this.pointage.visible = visible;
+    else this.pointage = { fichier, visible };
+  }
   vecteurAcceleration = $state(false);
   /** Handle du fichier ouvert (File System Access API) pour « Enregistrer » sans redemander. */
   fileHandle: FileSystemFileHandle | null = null;
@@ -359,11 +367,25 @@ class AppState {
     return true;
   }
 
-  /** Sauvegarde automatique du document modifié (SauveEtatCourant) */
-  sauvegardeAuto() {
-    if (!this.doc || !this.modifie || !prefs.p.sauvegardeAuto) return;
+  /** Au chargement de la page : reprend le document de la session précédente, sans question */
+  restaurerSession() {
+    const s = lireSauvegarde();
+    if (!s?.session || !prefs.p.sauvegardeAuto) return;
     try {
-      sauvegarder(this.nomFichier || 'sans nom.rw3', this.octetsAEnregistrer());
+      this.ouvrirOctets(s.octets, s.nom);
+      this.fileHandle = null;
+      this.modifie = !!s.modifie;
+      this.info(`Travail repris : ${s.nom}`);
+    } catch {
+      /* sauvegarde illisible : on démarre normalement */
+    }
+  }
+
+  /** Sauvegarde automatique du document ouvert (SauveEtatCourant), reprise au rechargement */
+  sauvegardeAuto() {
+    if (!this.doc || !prefs.p.sauvegardeAuto) return;
+    try {
+      sauvegarder(this.nomFichier || 'sans nom.rw3', this.octetsAEnregistrer(), this.modifie);
     } catch {
       /* sans conséquence */
     }

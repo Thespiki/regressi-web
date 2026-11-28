@@ -141,3 +141,20 @@ describe('Pointage : cadence lue par ffmpeg', () => {
     expect(cadenceDepuisJournal('rien')).toBeNull();
   });
 });
+
+import { texteTableau } from '../src/core/pointage/pointage';
+import { lireTableau } from '../src/core/io/texte';
+
+describe('Pointage : copie du tableau', () => {
+  const t = { noms: ['t', 'x', 'y'], unites: ['s', 'm', 'm'], colonnes: [[0, 0.04], [0.1234567891, 1.5], [-2, 3e-5]] };
+  it('se recolle dans Regressi (tabulations, virgule décimale)', () => {
+    const r = lireTableau(texteTableau(t));
+    expect(r.noms).toEqual(['t', 'x', 'y']);
+    expect(r.unites).toEqual(['s', 'm', 'm']);
+    expect(r.colonnes[1][0]).toBeCloseTo(0.1234568, 7);
+    expect(r.colonnes[2][1]).toBeCloseTo(3e-5, 12);
+  });
+  it('donne un CSV « ; »', () => {
+    expect(texteTableau(t, ';').split('\r\n')[2]).toBe('0;0,1234568;-2');
+  });
+});

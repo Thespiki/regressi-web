@@ -181,3 +181,4 @@ textarea.memo { flex: 1; border: none; resize: none; font-family: 'Segoe UI', sy
 
 .bouton-lien { display: inline-block; padding: 3px 10px; border: 1px solid #888; border-radius: 3px; background: #f4f4f4; color: #000; text-decoration: none; font-size: 13px; }
 .bouton-lien:hover { background: #e6e6e6; }
+.retour-pointage { position: fixed; right: 12px; bottom: 12px; z-index: 950; padding: 8px 14px; font-weight: bold; background: #1d4f91; color: #fff; border: 0; border-radius: 4px; box-shadow: 0 2px 8px #0004; cursor: pointer; }

@@ -79,6 +79,9 @@ export interface Sauvegarde {
   nom: string;
   date: string;
   octets: Uint8Array;
+  /** Gardée automatiquement pendant le travail (reprise au rechargement) */
+  session?: boolean;
+  modifie?: boolean;
 }
 
 function versBase64(b: Uint8Array): string {
@@ -94,9 +97,9 @@ function depuisBase64(t: string): Uint8Array {
   return b;
 }
 
-export function sauvegarder(nom: string, octets: Uint8Array): boolean {
+export function sauvegarder(nom: string, octets: Uint8Array, modifie = true): boolean {
   try {
-    localStorage.setItem(CLE_SAUVEGARDE, JSON.stringify({ nom, date: new Date().toISOString(), donnees: versBase64(octets) }));
+    localStorage.setItem(CLE_SAUVEGARDE, JSON.stringify({ nom, date: new Date().toISOString(), donnees: versBase64(octets), session: true, modifie }));
     return true;
   } catch {
     return false; // fichier trop gros pour le stockage du navigateur
@@ -108,7 +111,7 @@ export function lireSauvegarde(): Sauvegarde | null {
     const t = localStorage.getItem(CLE_SAUVEGARDE);
     if (!t) return null;
     const o = JSON.parse(t);
-    return { nom: o.nom, date: o.date, octets: depuisBase64(o.donnees) };
+    return { nom: o.nom, date: o.date, octets: depuisBase64(o.donnees), session: !!o.session, modifie: !!o.modifie };
   } catch {
     return null;
   }

@@ -33,7 +33,7 @@ const estTexte = (nom: string) => /\.(txt|csv|dat|tsv)$/i.test(nom);
 async function ouvrirSelonType(f: File, transpose = false): Promise<boolean> {
   const nom = f.name;
   if (estVideo(nom)) {
-    app.module = { genre: 'video', fichier: f };
+    app.ouvrirPointage(f);
     return false;
   }
   if (estImage(nom)) {
