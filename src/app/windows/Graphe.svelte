@@ -3,7 +3,8 @@
   import { app } from '../state.svelte';
   import { ICONES } from '../icons';
   import { bornesAuto, couleurDelphi, dessiner, type Courbe, type Repere } from '../graph/plot';
-  import { lireConfigGraphe } from '../graph/config';
+  import { lireConfigGraphe, lireOptionsGraphe, OG_GRILLE, OG_ORTHONORME, TRACE_LIGNE, TRACE_POINT } from '../graph/config';
+  import CoordGraphe from './CoordGraphe.svelte';
   import { formatNombre, lireNombre } from '../format';
   import { interpole, penteLocale, pointProche, unitePente } from '../graph/outils';
   import ModelePanel from './ModelePanel.svelte';
@@ -22,7 +23,8 @@
   let taille = $state({ w: 800, h: 500 });
   let repere: Repere | null = null;
   let curseur = $state<{ x: number; y: number } | null>(null);
-  let choixX = $state(false);
+  /** Dialogue « Coordonnées du graphe » */
+  let coord = $state(false);
   /** borne en cours de déplacement : modèle, côté, abscisse écran */
   let glisse = $state<{ m: number; cote: 'debut' | 'fin'; px: number } | null>(null);
 
@@ -78,10 +80,10 @@
     fin: number;
   }
 
-  const donnees = $derived.by((): { courbes: Courbe[]; modeles: Courbe[]; bornes: Borne[]; nomX: string; nomY: string } => {
+  const donnees = $derived.by((): { courbes: Courbe[]; modeles: Courbe[]; bornes: Borne[]; nomX: string; nomY: string; grille: boolean } => {
     ctx.version;
     const ws = ctx.ws;
-    const vide = { courbes: [], modeles: [], bornes: [], nomX: '', nomY: '' };
+    const vide = { courbes: [], modeles: [], bornes: [], nomX: '', nomY: '', grille: false };
     if (!ws) return vide;
     if (residus) {
       const mod = ctx.modele;
@@ -96,7 +98,7 @@
       const u = gx!.unite ? `${m.x.nom}/${gx!.unite}` : m.x.nom;
       return {
         courbes: [{ x, y: r, couleur: '#000080', points: true, ligne: false, nomY: 'résidus' }],
-        modeles: [], bornes: [], nomX: u, nomY: `${m.y.nom}−modèle${gy!.unite ? '/' + gy!.unite : ''}`,
+        modeles: [], bornes: [], nomX: u, nomY: `${m.y.nom}−modèle${gy!.unite ? '/' + gy!.unite : ''}`, grille: false,
       };
     }
     const page = ctx.page;
@@ -104,6 +106,7 @@
     const nomsY = ctx.axesY;
     const gx = ws.byName(nomX);
     const cfg = ctx.parametres ? (app.doc ? lireConfigGraphe(app.doc.fenetres, 'GRAPHE CONST') : []) : lireConfigGraphe(ws.doc.fenetres);
+    const opt = ctx.parametres ? (app.doc ? lireOptionsGraphe(app.doc.fenetres, 'GRAPHE CONST') : null) : lireOptionsGraphe(ws.doc.fenetres);
     const out: Courbe[] = [];
     const modeles: Courbe[] = [];
     const bornes: Borne[] = [];
@@ -128,8 +131,12 @@
             ux: ctx.afficheIncert ? ws.colonneIncertitude(pg, gx!) : undefined,
             uy: ctx.afficheIncert && gy ? ws.colonneIncertitude(pg, gy) : undefined,
             couleur: superpose && nomsY.length === 1 ? COULEURS_PAGES[(pg + 1) % COULEURS_PAGES.length] : c ? couleurDelphi(c.couleur) : couleursInit[k % couleursInit.length],
-            points: c ? (c.trace & 1) !== 0 || c.trace === 0 : true,
-            ligne: c ? c.ligne || (c.trace & 2) !== 0 : false,
+            // TRACE de Regressi : bit 0 = ligne, bit 1 = point
+            points: c ? (c.trace & TRACE_POINT) !== 0 || !(c.trace & TRACE_LIGNE) : true,
+            ligne: c ? (c.trace & TRACE_LIGNE) !== 0 : false,
+            motif: c?.motif,
+            taille: opt ? Math.max(2, opt.dimPoint + 1) : undefined,
+            epaisseur: opt ? Math.max(1.2, opt.epaisseur) : undefined,
           });
         });
       }
@@ -176,7 +183,7 @@
       const g = ws.byName(nom);
       return g?.unite ? `${nom}/${g.unite}` : nom;
     };
-    return { courbes: out, modeles, bornes, nomX: etiquette(nomX), nomY: nomsY.map(etiquette).join(' ; ') };
+    return { courbes: out, modeles, bornes, nomX: etiquette(nomX), nomY: nomsY.map(etiquette).join(' ; '), grille: !!opt && (opt.options & OG_GRILLE) !== 0 };
   });
 
   /** Identification des pages superposées (IdentifierPages) */
@@ -254,9 +261,8 @@
 
   /** Option ORTHO de la section GRAPHE VAR (fichiers issus du pointage vidéo) */
   function orthonorme(): boolean {
-    if (residus || ctx.parametres) return false;
-    const s = ctx.ws?.doc.fenetres.find((f) => f.name.startsWith('GRAPHE VAR'));
-    return (s?.subs.find((x) => x.name === 'ORTHO')?.lines[0] ?? '0').trim() === '1';
+    if (residus || ctx.parametres || !ctx.ws) return false;
+    return (lireOptionsGraphe(ctx.ws.doc.fenetres).options & OG_ORTHONORME) !== 0;
   }
 
   $effect(() => {
@@ -277,7 +283,7 @@
       const [ymin, ymax] = bornesAuto(c.courbes.map((k) => k.y), true);
       b = { xmin, xmax, ymin, ymax };
     }
-    repere = dessiner(ctx, w, h, { nomX: c.nomX, nomY: c.nomY, ...b }, [...c.courbes, ...c.modeles]);
+    repere = dessiner(ctx, w, h, { nomX: c.nomX, nomY: c.nomY, grille: c.grille, ...b }, [...c.courbes, ...c.modeles]);
     // Repère orthonormé (option ORTHO, données de pointage vidéo) : même échelle sur les deux axes
     if (!vue && orthonorme()) {
       const r0 = repere;
@@ -287,7 +293,7 @@
         const cx = (b.xmin + b.xmax) / 2, cy = (b.ymin + b.ymax) / 2;
         const dx = (k * (r0.droite - r0.gauche)) / 2, dy = (k * (r0.bas - r0.haut)) / 2;
         b = { xmin: cx - dx, xmax: cx + dx, ymin: cy - dy, ymax: cy + dy };
-        repere = dessiner(ctx, w, h, { nomX: c.nomX, nomY: c.nomY, ...b }, [...c.courbes, ...c.modeles]);
+        repere = dessiner(ctx, w, h, { nomX: c.nomX, nomY: c.nomY, grille: c.grille, ...b }, [...c.courbes, ...c.modeles]);
       }
     }
     bornesCourantes = b;
@@ -745,7 +751,7 @@
           {/if}
         </span>
         {#if !secondaire}<button class="bouton" class:actif={ctx.voletModele} onclick={() => (ctx.voletModele = !ctx.voletModele)}>{@html ICONES.modele}Modél.</button>{/if}
-        <button class="bouton" onclick={() => (choixX = !choixX)}>{@html ICONES.coord}Coord.</button>
+        <button class="bouton" class:actif={coord} title="Coordonnées du graphe : abscisse, ordonnées, représentation" onclick={() => (coord = true)}>{@html ICONES.coord}Coord.</button>
         <button class="bouton" class:actif={ctx.afficheIncert} title="Afficher les incertitudes" onclick={() => {
           const ws = ctx.ws;
           const ok = ws && [ctx.axeX, ...ctx.axesY].some((n) => { const g = ws.byName(n); return g && ws.colonneIncertitude(ctx.page, g); });
@@ -788,29 +794,13 @@
         {#each ctx.ws?.variables ?? [] as g}
           <button class:y={ctx.axesY.includes(g.nom)} onclick={() => basculerY(g.nom)} title={g.nom === ctx.axeX ? 'Abscisse' : 'Ordonnée'}>{g.nom}</button>
         {/each}
-        {#if !secondaire}<span class="aide">Cliquer pour définir l'ordonnée ; « Coord. » pour choisir l'abscisse</span>{/if}
+        {#if !secondaire}<span class="aide">Cliquer pour définir l'ordonnée ; « Coord. » pour l'abscisse et la représentation</span>{/if}
+        {#if !ctx.parametres && (ctx.ws?.pages.length ?? 0) > 1}
+          <label class="superpose" title="Trace toutes les pages actives (Pages > Sélectionner), une couleur par page">
+            <input type="checkbox" checked={ctx.superposePages} onchange={(e) => (ctx.superposePages = e.currentTarget.checked)} /> Superposer les pages
+          </label>
+        {/if}
       </div>
-      {/if}
-      {#if choixX}
-        <div class="choix-axes">
-          <span>Abscisse :</span>
-          {#each ctx.ws?.variables ?? [] as g}
-            <button class:y={g.nom === ctx.axeX} onclick={() => { ctx.axeX = g.nom; ctx.axesY = ctx.axesY.filter((n) => n !== g.nom); choixX = false; }}>{g.nom}</button>
-          {/each}
-          {#if !ctx.parametres && (ctx.ws?.pages.length ?? 0) > 1}
-            <label class="superpose" title="Trace toutes les pages actives (Pages > Sélectionner), une couleur par page">
-              <input type="checkbox" checked={ctx.superposePages} onchange={(e) => (ctx.superposePages = e.currentTarget.checked)} /> Superposer les pages
-            </label>
-          {/if}
-        </div>
-      {/if}
-      {#if manuel}
-        <div class="choix-axes echelle-manuelle">
-          <span>{ctx.axeX} de</span><input bind:value={manuel.xmin} /><span>à</span><input bind:value={manuel.xmax} />
-          <span>{ctx.axesY[0] ?? 'y'} de</span><input bind:value={manuel.ymin} /><span>à</span><input bind:value={manuel.ymax} />
-          <button onclick={appliquerManuel}>OK</button>
-          <button onclick={() => (manuel = null)}>Annuler</button>
-        </div>
       {/if}
       <div class="zone-graphes" class:dessous={app.nGraphes === 'dessous'}>
       <div class="graphe-canvas" bind:this={zone}>
@@ -850,6 +840,34 @@
   </div>
 </div>
 
+{#if coord}
+  <CoordGraphe {ctx} fermer={() => (coord = false)} />
+{/if}
+
+{#if manuel}
+  {@const m = manuel}
+  <div class="voile" role="presentation" onkeydown={(e) => { if (e.key === 'Escape') manuel = null; else if (e.key === 'Enter') appliquerManuel(); }}>
+    <div class="dialogue" role="dialog" aria-label="Définition et blocage de l'échelle">
+      <div class="titre">Définition et blocage de l'échelle</div>
+      <div class="corps echelle-manuelle">
+        <table>
+          <thead><tr><th></th><th>Minimum</th><th>Maximum</th></tr></thead>
+          <tbody>
+            <tr><th>{ctx.axeX}</th><td><input bind:value={m.xmin} /></td><td><input bind:value={m.xmax} /></td></tr>
+            <tr><th>{ctx.axesY.join(', ') || 'y'}</th><td><input bind:value={m.ymin} /></td><td><input bind:value={m.ymax} /></td></tr>
+          </tbody>
+        </table>
+        <p class="note">Graduations automatiques. L'échelle reste bloquée jusqu'à « Echelle Auto. » ou « Auto ».</p>
+      </div>
+      <div class="pied">
+        <button onclick={appliquerManuel}>✔ OK</button>
+        <button onclick={() => (manuel = null)}>Annuler</button>
+        <button onclick={() => { manuel = null; vue = null; pileVues = []; ctx.rafraichir(); }}>Echelle Auto.</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
 {#if origine}
   <div class="voile" role="presentation">
     <div class="dialogue" role="dialog" aria-label="Changement d'origine">
@@ -874,7 +892,10 @@
   .liste-outils button:hover:not(:disabled) { background: #e5f1fb; }
   .liste-outils button.coche::before { content: '•'; position: absolute; left: 10px; }
   .liste-outils hr { margin: 2px 0; border: none; border-top: 1px solid #ddd; }
-  .echelle-manuelle input { width: 80px; }
+  .echelle-manuelle input { width: 110px; }
+  .echelle-manuelle table { border-collapse: collapse; }
+  .echelle-manuelle th, .echelle-manuelle td { border: 1px solid #ccc; padding: 3px 6px; }
+  .echelle-manuelle .note { font-size: 12px; color: #555; margin: 6px 0 0; }
   .zone-graphes { flex: 1; display: flex; min-height: 0; }
   .zone-graphes.dessous { flex-direction: column; }
   .zone-graphes > .graphe-canvas { flex: 1 1 50%; min-width: 0; }

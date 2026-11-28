@@ -17,6 +17,12 @@ export interface Courbe {
   /** incertitudes-types : barres d'incertitude (affichées si présentes) */
   ux?: Float64Array;
   uy?: Float64Array;
+  /** Motif des points (Tmotif de Regressi : croix, croix diag., cercle, carré, losange, disque, carré plein) */
+  motif?: number;
+  /** Demi-taille des points, en pixels */
+  taille?: number;
+  /** Épaisseur des lignes */
+  epaisseur?: number;
 }
 
 export interface Axes {
@@ -26,6 +32,8 @@ export interface Axes {
   xmax: number;
   ymin: number;
   ymax: number;
+  /** Tracé de grille (OgQuadrillage) */
+  grille?: boolean;
 }
 
 export interface Repere {
@@ -121,6 +129,33 @@ export function dessiner(ctx: CanvasRenderingContext2D, largeur: number, hauteur
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   const px = pasRond(xmax - xmin, Math.max(2, Math.floor((droite - gauche) / 140)));
+  const pyG = pasRond(ymax - ymin, Math.max(2, Math.floor((bas - haut) / 70)));
+  if (axes.grille) {
+    ctx.save();
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    for (const [pas, couleur] of [[px / 2, '#e2e2e2'], [px, '#b8b8b8']] as const) {
+      ctx.strokeStyle = couleur;
+      ctx.beginPath();
+      for (let v = Math.ceil(xmin / pas) * pas; v <= xmax + pas * 1e-9; v += pas) {
+        const e = Math.round(versEcranX(v)) + 0.5;
+        ctx.moveTo(e, haut);
+        ctx.lineTo(e, bas);
+      }
+      ctx.stroke();
+    }
+    for (const [pas, couleur] of [[pyG / 2, '#e2e2e2'], [pyG, '#b8b8b8']] as const) {
+      ctx.strokeStyle = couleur;
+      ctx.beginPath();
+      for (let v = Math.ceil(ymin / pas) * pas; v <= ymax + pas * 1e-9; v += pas) {
+        const e = Math.round(versEcranY(v)) + 0.5;
+        ctx.moveTo(gauche, e);
+        ctx.lineTo(droite, e);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
   for (let v = Math.ceil(xmin / px) * px; v <= xmax + px * 1e-9; v += px) {
     const e = versEcranX(v);
     ctx.beginPath();
@@ -173,7 +208,7 @@ export function dessiner(ctx: CanvasRenderingContext2D, largeur: number, hauteur
   ctx.clip();
   for (const c of courbes) {
     ctx.strokeStyle = c.couleur;
-    ctx.lineWidth = 1.2;
+    ctx.lineWidth = c.epaisseur ?? 1.2;
     if (c.ligne) {
       ctx.beginPath();
       let debut = true;
@@ -205,6 +240,10 @@ export function dessiner(ctx: CanvasRenderingContext2D, largeur: number, hauteur
     }
     if (c.points) {
       ctx.lineWidth = 1;
+      ctx.fillStyle = c.couleur;
+      const t = c.taille ?? 4;
+      const m = c.motif ?? 0;
+      const plein = m === 5 || m === 6;
       ctx.beginPath();
       for (let i = 0; i < c.x.length; i++) {
         const X = c.x[i];
@@ -212,11 +251,26 @@ export function dessiner(ctx: CanvasRenderingContext2D, largeur: number, hauteur
         if (!Number.isFinite(X) || !Number.isFinite(Y)) continue;
         const ex = Math.round(versEcranX(X)) + 0.5;
         const ey = Math.round(versEcranY(Y)) + 0.5;
-        ctx.moveTo(ex - 4, ey);
-        ctx.lineTo(ex + 4, ey);
-        ctx.moveTo(ex, ey - 4);
-        ctx.lineTo(ex, ey + 4);
+        switch (m) {
+          case 1: // croix diagonale
+            ctx.moveTo(ex - t, ey - t); ctx.lineTo(ex + t, ey + t);
+            ctx.moveTo(ex - t, ey + t); ctx.lineTo(ex + t, ey - t);
+            break;
+          case 2: case 5: // cercle, disque
+            ctx.moveTo(ex + t, ey); ctx.arc(ex, ey, t, 0, 2 * Math.PI);
+            break;
+          case 3: case 6: // carré
+            ctx.rect(ex - t, ey - t, 2 * t, 2 * t);
+            break;
+          case 4: // losange
+            ctx.moveTo(ex, ey - t); ctx.lineTo(ex + t, ey); ctx.lineTo(ex, ey + t); ctx.lineTo(ex - t, ey); ctx.closePath();
+            break;
+          default: // croix
+            ctx.moveTo(ex - t, ey); ctx.lineTo(ex + t, ey);
+            ctx.moveTo(ex, ey - t); ctx.lineTo(ex, ey + t);
+        }
       }
+      if (plein) ctx.fill();
       ctx.stroke();
     }
     if (c.ux || c.uy) {

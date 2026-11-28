@@ -146,7 +146,7 @@ export function documentPointage(r: Repere, m: Mesures, o: OptionsExport): Regre
       makeSection('&', 'X', xs),
       makeSection('&', 'Y', ys),
       makeSection('&', 'COULEUR', xs.map((_, j) => String([0xff0000, 0x0000ff, 0x008000, 0x800080, 0x808000][j % 5]))),
-      makeSection('&', 'TRACE', xs.map(() => '1')),
+      makeSection('&', 'TRACE', xs.map(() => '2')), // points (TsetTrace : 1 = ligne, 2 = point)
       makeSection('&', 'ORTHO', ['1']),
       makeSection('&', 'FICHIER', [o.nomFichier]),
     ]),

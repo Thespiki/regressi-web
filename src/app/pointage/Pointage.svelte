@@ -61,6 +61,8 @@
   let faitOrigine = $state(false);
   let faitEtalon = $state(false);
   let guide = $state(false);
+  /** Bulle « image k / N » au-dessus du curseur de défilement */
+  let bulle = $state(false);
   let champLongueur: HTMLInputElement | undefined = $state();
   /** État à remettre une fois la vidéo rechargée (session précédente) */
   let aRestaurer: EtatPointage | null = null;
@@ -908,12 +910,33 @@
   </div>
 
   <div class="defilement">
-    <button onclick={() => allerA(0)} disabled={!url} title="Début">⏮</button>
-    <button onclick={() => allerA(image - pas)} disabled={!url} title="Image précédente (←)">◀</button>
-    <button onclick={lire} disabled={!url}>{lecture ? '⏸' : '▶'}</button>
-    <button onclick={() => allerA(image + pas)} disabled={!url} title="Image suivante (→)">▶|</button>
-    <button onclick={() => allerA(nImages - 1)} disabled={!url} title="Fin">⏭</button>
-    <input type="range" min="0" max={nImages - 1} value={image} oninput={(e) => allerA(Number(e.currentTarget.value))} disabled={!url} />
+    <div class="commandes">
+      <button onclick={() => allerA(0)} disabled={!url || image === 0} title="Aller à la première image (Début)" aria-label="Première image">
+        <svg viewBox="0 0 20 20"><rect x="3" y="4" width="2.5" height="12" /><path d="M16 4 L7 10 L16 16 Z" /></svg>
+      </button>
+      <button onclick={() => allerA(image - pas)} disabled={!url || image === 0} title="Image précédente (flèche ←, Maj+← : 10 images)" aria-label="Image précédente">
+        <svg viewBox="0 0 20 20"><path d="M13 4 L5 10 L13 16 Z" /><rect x="14" y="4" width="2.5" height="12" /></svg>
+      </button>
+      <button class="lecture" onclick={lire} disabled={!url} title={lecture ? 'Pause' : 'Lire la vidéo'} aria-label={lecture ? 'Pause' : 'Lecture'}>
+        {#if lecture}<svg viewBox="0 0 20 20"><rect x="5" y="4" width="3.5" height="12" /><rect x="11.5" y="4" width="3.5" height="12" /></svg>
+        {:else}<svg viewBox="0 0 20 20"><path d="M6 3 L16 10 L6 17 Z" /></svg>{/if}
+      </button>
+      <button onclick={() => allerA(image + pas)} disabled={!url || image >= nImages - 1} title="Image suivante (flèche →, Maj+→ : 10 images)" aria-label="Image suivante">
+        <svg viewBox="0 0 20 20"><rect x="3.5" y="4" width="2.5" height="12" /><path d="M7 4 L15 10 L7 16 Z" /></svg>
+      </button>
+      <button onclick={() => allerA(nImages - 1)} disabled={!url || image >= nImages - 1} title="Aller à la dernière image (Fin)" aria-label="Dernière image">
+        <svg viewBox="0 0 20 20"><path d="M4 4 L13 10 L4 16 Z" /><rect x="14.5" y="4" width="2.5" height="12" /></svg>
+      </button>
+    </div>
+    <div class="curseur" class:actif={bulle}>
+      <input type="range" min="0" max={nImages - 1} value={image} disabled={!url}
+        oninput={(e) => allerA(Number(e.currentTarget.value))}
+        onpointerdown={() => (bulle = true)} onpointerup={() => (bulle = false)} onpointercancel={() => (bulle = false)}
+        onfocus={() => (bulle = true)} onblur={() => (bulle = false)} />
+      {#if url}
+        <span class="bulle" style:left="calc({nImages > 1 ? image / (nImages - 1) : 0} * (100% - 16px) + 8px)">Image {image} / {nImages - 1}</span>
+      {/if}
+    </div>
     <span>Image {image}/{nImages - 1} — t = {formatNombre(image / cadenceReelle)} s</span>
     <span class="gris">{largeur}×{hauteur}, {formatNombre(cadenceFichier)} images/s, échelle {Number.isFinite(k) ? formatNombre(k) : '?'} {repere.unite}/pixel — {lignes.length} image(s) pointée(s)</span>
   </div>
@@ -964,7 +987,16 @@
   .tableau th { background: #eee; position: sticky; top: 0; }
   .tableau .unites th { top: 20px; font-weight: normal; color: #555; }
   .tableau tr.courante td { background: #fff3c4; }
-  .defilement input[type='range'] { flex: 1; min-width: 160px; }
+  .commandes { display: flex; gap: 2px; }
+  .commandes button { width: 34px; height: 30px; padding: 0; display: flex; align-items: center; justify-content: center; }
+  .commandes button.lecture { width: 42px; }
+  .commandes svg { width: 18px; height: 18px; fill: #1d4f91; }
+  .commandes button:disabled svg { fill: #aaa; }
+  .curseur { flex: 1; min-width: 160px; position: relative; display: flex; }
+  .curseur input { flex: 1; margin: 0; }
+  .bulle { position: absolute; bottom: 26px; transform: translateX(-50%); background: #1d4f91; color: #fff; font-size: 12px; padding: 2px 7px; border-radius: 4px; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .15s; }
+  .bulle::after { content: ''; position: absolute; left: 50%; top: 100%; margin-left: -5px; border: 5px solid transparent; border-top-color: #1d4f91; }
+  .curseur:hover .bulle, .curseur.actif .bulle { opacity: 1; }
   .gris { color: #666; font-size: 12px; }
   .message-erreur { position: absolute; bottom: 44px; left: 50%; transform: translateX(-50%); background: #fde; border: 1px solid #c00; padding: 6px 12px; color: #900; }
 </style>
