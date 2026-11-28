@@ -45,7 +45,5 @@ npm run build
   pointage), sans interface, testés par `tests/`.
 - `src/app` : interface (Svelte 5).
 - `functions/` et `cloudflare/` : réception des rapports de bugs et envoi quotidien par mail.
-- `A-VERIFIER.md` : ce qui reste à vérifier ou n'est pas encore porté.
-- `DEPLOIEMENT.md` : mise en ligne sur Cloudflare Pages.
 
 Signaler un problème ou suggérer une amélioration : menu Aide > Signaler un bug / Suggérer.

@@ -1,5 +1,5 @@
 # Worker planifié : récapitulatif quotidien des rapports de bugs / suggestions.
-# Déploiement : voir DEPLOIEMENT.md (npx wrangler deploy -c cloudflare/rapports-quotidiens/wrangler.toml)
+# Déploiement : npx wrangler deploy -c cloudflare/rapports-quotidiens/wrangler.toml
 name = "pointage-rapports-quotidiens"
 main = "index.ts"
 compatibility_date = "2026-11-01"

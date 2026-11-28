@@ -1,5 +1,5 @@
 # Configuration Cloudflare Pages (site + fonction /api/rapport).
-# Voir DEPLOIEMENT.md. Le Worker d'envoi quotidien a son propre fichier :
+# Le Worker d'envoi quotidien a son propre fichier :
 # cloudflare/rapports-quotidiens/wrangler.toml
 name = "pointage"
 pages_build_output_dir = "dist"
