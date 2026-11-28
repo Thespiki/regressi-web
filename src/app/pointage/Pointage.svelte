@@ -61,6 +61,14 @@
   let faitOrigine = $state(false);
   let faitEtalon = $state(false);
   let guide = $state(false);
+  /** Réglages avancés (pas, axes, loupe, incertitude, obturateur) dépliés */
+  let reglages = $state(false);
+  /** Tableau des mesures visible (replié par défaut sur petit écran) */
+  let voirTableau = $state(typeof window === 'undefined' || window.innerWidth >= 800);
+  /** Zoom dans la vidéo (1 = image entière) et point de l'image au centre de l'écran */
+  let zoom = $state(1);
+  let centre = $state<Pt | null>(null);
+  let deplacement: { ex: number; ey: number; c: Pt } | null = null;
   /** Bulle « image k / N » au-dessus du curseur de défilement */
   let bulle = $state(false);
   let champLongueur: HTMLInputElement | undefined = $state();
@@ -157,6 +165,8 @@
     url = '';
     largeur = 0;
     pret = false;
+    zoom = 1;
+    centre = null;
     verrou = false;
     faitOrigine = faitEtalon = false;
     aRestaurer = null;
@@ -337,8 +347,36 @@
   /** Transformation image → écran (image entière dans la zone, proportions gardées) */
   function vue() {
     const c = canvas!;
-    const s = Math.min(c.clientWidth / largeur, c.clientHeight / hauteur);
-    return { s, ox: (c.clientWidth - largeur * s) / 2, oy: (c.clientHeight - hauteur * s) / 2 };
+    const s = Math.min(c.clientWidth / largeur, c.clientHeight / hauteur) * zoom;
+    const m = centre ?? { x: largeur / 2, y: hauteur / 2 };
+    return { s, ox: c.clientWidth / 2 - m.x * s, oy: c.clientHeight / 2 - m.y * s };
+  }
+
+  /** Molette : zoom autour du pointeur (l'endroit visé reste sous la souris) */
+  function molette(e: WheelEvent) {
+    if (!url || !canvas) return;
+    e.preventDefault();
+    const r = canvas.getBoundingClientRect();
+    const ex = e.clientX - r.left, ey = e.clientY - r.top;
+    const p = versImage(ex, ey);
+    const z = Math.max(1, Math.min(16, zoom * (e.deltaY < 0 ? 1.25 : 0.8)));
+    zoom = z;
+    if (z === 1) centre = null;
+    else {
+      const s = Math.min(canvas.clientWidth / largeur, canvas.clientHeight / hauteur) * z;
+      centre = limiterCentre({ x: p.x - (ex - canvas.clientWidth / 2) / s, y: p.y - (ey - canvas.clientHeight / 2) / s });
+    }
+    dessiner();
+  }
+
+  function limiterCentre(c: Pt): Pt {
+    return { x: Math.max(0, Math.min(largeur, c.x)), y: Math.max(0, Math.min(hauteur, c.y)) };
+  }
+
+  function zoomer(f: number) {
+    zoom = Math.max(1, Math.min(16, zoom * f));
+    if (zoom === 1) centre = null;
+    dessiner();
   }
   const versEcran = (p: Pt, v = vue()) => ({ x: v.ox + p.x * v.s, y: v.oy + p.y * v.s });
   const versImage = (ex: number, ey: number, v = vue()): Pt => ({ x: (ex - v.ox) / v.s, y: (ey - v.oy) / v.s });
@@ -358,6 +396,26 @@
     g.fillRect(0, 0, w, h);
     const v = vue();
     g.drawImage(vd, v.ox, v.oy, largeur * v.s, hauteur * v.s);
+    // trajectoire : les positions successives de chaque point reliées
+    if (voirPoints && lignes.length > 1) {
+      const nb = lignes[0].points.length;
+      g.save();
+      g.globalAlpha = 0.55;
+      g.lineWidth = 1;
+      for (let j = 0; j < nb; j++) {
+        g.strokeStyle = origineMobile && j === 0 ? '#ffff00' : COULEURS[(j - (origineMobile ? 1 : 0)) % COULEURS.length];
+        g.beginPath();
+        lignes.forEach((l, k) => {
+          const pt = l.points[j];
+          if (!pt) return;
+          const e = versEcran(pt, v);
+          if (k === 0) g.moveTo(e.x, e.y);
+          else g.lineTo(e.x, e.y);
+        });
+        g.stroke();
+      }
+      g.restore();
+    }
     // points mesurés
     if (voirPoints) {
       const tous = enCours.length ? [...lignes, { t: 0, image, points: enCours }] : lignes;
@@ -448,7 +506,7 @@
 
   $effect(() => {
     // redessiner quand les réglages d'affichage changent
-    void [repere, lignes, enCours, voirAxes, voirPoints, origineMobile, nPoints];
+    void [repere, lignes, enCours, voirAxes, voirPoints, origineMobile, nPoints, zoom, centre, voirTableau];
     dessiner();
   });
 
@@ -483,7 +541,16 @@
   }
 
   function appuie(e: PointerEvent) {
-    if (!url || e.button !== 0) return;
+    if (!url) return;
+    if ((e.button === 1 || e.button === 2) && zoom > 1) {
+      e.preventDefault();
+      const r = canvas!.getBoundingClientRect();
+      deplacement = { ex: e.clientX - r.left, ey: e.clientY - r.top, c: centre ?? { x: largeur / 2, y: hauteur / 2 } };
+      canvas!.setPointerCapture(e.pointerId);
+      canvas!.style.cursor = 'grabbing';
+      return;
+    }
+    if (e.button !== 0) return;
     const pos = position(e);
     souris = pos;
     if (placer === 'origine') {
@@ -521,6 +588,13 @@
 
   function bouge(e: PointerEvent) {
     if (!url) return;
+    if (deplacement) {
+      const r = canvas!.getBoundingClientRect();
+      const s = vue().s;
+      const d = deplacement;
+      centre = limiterCentre({ x: d.c.x - (e.clientX - r.left - d.ex) / s, y: d.c.y - (e.clientY - r.top - d.ey) / s });
+      return;
+    }
     const pos = position(e);
     souris = pos;
     const p = pos.p;
@@ -535,6 +609,18 @@
 
   function relache() {
     glisse = null;
+    if (deplacement) {
+      deplacement = null;
+      if (canvas) canvas.style.cursor = mesure ? 'crosshair' : 'default';
+    }
+  }
+
+  /** Supprime les points d'une image (on peut ensuite la repointer) */
+  function supprimerLigne(i: number) {
+    const l = lignes[i];
+    if (!l) return;
+    lignes = lignes.filter((_, k) => k !== i);
+    allerA(l.image);
   }
 
   // ------------------------------------------------------------------
@@ -829,6 +915,9 @@
 <svelte:window onkeydown={touche} />
 
 <div class="pointage" class:cache={!visible} role="application" ondragover={(e) => e.preventDefault()} ondrop={deposer}>
+  <div class="titre-pointage">
+    <span class="logo">◎</span> Pointage vidéo{nomFichier ? ` — ${nomFichier}` : ''}
+  </div>
   <div class="barre">
     <button onclick={choisirFichier} title="Ouvrir une vidéo de l'ordinateur (elle n'est envoyée nulle part)">Ouvrir vidéo…</button>
     {#if !camera}
@@ -860,9 +949,14 @@
   <div class="options">
     <label title="Nombre de points à pointer sur chaque image">Points/image <input type="number" min="1" max="5" bind:value={nPoints} disabled={lignes.length > 0} /></label>
     <label title="Pour chaque image, on clique d'abord sur l'origine (caméra qui bouge)"><input type="checkbox" bind:checked={origineMobile} disabled={lignes.length > 0} /> Origine mobile</label>
-    <label title="Prendre une image sur N">1/ <input type="number" min="1" max="100" bind:value={pas} /></label>
     <label title="Mesures automatiques : après le premier clic, la cible est suivie d'image en image (fond stable, cible contrastée)"><input type="checkbox" bind:checked={auto} /> Mesures automatiques</label>
-    <span class="sep"></span>
+    <label title="Cadence de prise de vue : pour une vidéo au ralenti, indiquez la cadence réelle (120, 240…)" class:ralenti={cadenceReelle !== cadenceFichier}>Images/s <input class="court" type="number" min="1" step="any" bind:value={cadenceReelle} /></label>
+    <button class="bouton-reglages" class:actif={reglages} onclick={() => (reglages = !reglages)} aria-expanded={reglages}>⚙ Réglages {reglages ? '▴' : '▾'}</button>
+    <button class="bouton-tableau" class:actif={voirTableau} onclick={() => (voirTableau = !voirTableau)} title="Afficher ou masquer le tableau des mesures">▦ Tableau</button>
+  </div>
+  {#if reglages}
+  <div class="options avancees">
+    <label title="Prendre une image sur N">1 image sur <input type="number" min="1" max="100" bind:value={pas} /></label>
     <label title="Empêche de déplacer l'origine, les axes et l'étalon (activé par « Mesurer »)"><input type="checkbox" bind:checked={verrou} /> Repère verrouillé</label>
     <label title="Axe des ordonnées vers le haut de l'image"><input type="checkbox" checked={repere.trigo} onchange={(e) => (repere = { ...repere, trigo: e.currentTarget.checked })} /> Sens trigo.</label>
     <button onclick={() => (repere = { ...repere, angle: 0 })} title="Axes parallèles aux bords de l'image">RàZ axes</button>
@@ -870,15 +964,23 @@
     <label><input type="checkbox" bind:checked={voirPoints} /> Points</label>
     <label title="Facteur d'agrandissement de la loupe (1 : sans loupe)">Loupe <input type="number" min="1" max="8" bind:value={loupe} /></label>
     <label title="Incertitude-type de pointage, en pixels">u(pointé) <input type="number" min="0" max="20" bind:value={incertPixels} /> px</label>
-    <label title="Cadence de prise de vue (vidéo au ralenti : cadence réelle)">Images/s <input class="court" type="number" min="1" step="any" bind:value={cadenceReelle} /></label>
     <label title="Correction obturateur déroulant : décalage entre le haut et le bas de l'image, en ms (négatif si la caméra est retournée)">Obturateur <input class="court" type="number" step="any" bind:value={obturateurMs} /> ms</label>
   </div>
+  {/if}
 
   <div class="centre">
     <div class="ecran" bind:this={zone}>
       <!-- svelte-ignore a11y_media_has_caption -->
       <video bind:this={video} src={url || undefined} onloadedmetadata={metadonnees} onerror={erreurLecture} preload="auto" playsinline muted></video>
-      <canvas bind:this={canvas} onpointerdown={appuie} onpointermove={bouge} onpointerup={relache} onpointerleave={() => (souris = null)}></canvas>
+      <canvas bind:this={canvas} onpointerdown={appuie} onpointermove={bouge} onpointerup={relache} onpointerleave={() => (souris = null)} onwheel={molette} oncontextmenu={(e) => e.preventDefault()}></canvas>
+      {#if url}
+        <div class="zoom" role="group" aria-label="Zoom">
+          <button onclick={() => zoomer(1.25)} title="Agrandir (molette vers le haut)">+</button>
+          <button onclick={() => zoomer(0.8)} disabled={zoom <= 1} title="Réduire (molette vers le bas)">−</button>
+          <button onclick={() => { zoom = 1; centre = null; dessiner(); }} disabled={zoom <= 1} title="Image entière">1:1</button>
+          {#if zoom > 1}<span>×{formatNombre(zoom)} — clic droit glissé pour se déplacer</span>{/if}
+        </div>
+      {/if}
       {#if !url && !camera}
         <div class="vide">
           <p>Ouvrez une vidéo (MP4, WebM…) ou glissez-la ici.</p>
@@ -890,23 +992,27 @@
         <canvas class="loupe" width="160" height="160" bind:this={loupeCanvas} style:left="{Math.min(souris.ex + 20, (canvas?.clientWidth ?? 400) - 170)}px" style:top="{Math.max(souris.ey - 180, 4)}px"></canvas>
       {/if}
     </div>
+    {#if voirTableau}
     <div class="tableau">
       <table>
         <thead>
-          <tr>{#each tableau?.noms ?? ['t', 'x', 'y'] as n}<th>{n}</th>{/each}</tr>
-          <tr class="unites">{#each tableau?.unites ?? ['s', repere.unite, repere.unite] as u}<th>{u}</th>{/each}</tr>
+          <tr>{#each tableau?.noms ?? ['t', 'x', 'y'] as n}<th>{n}</th>{/each}<th class="suppr"></th></tr>
+          <tr class="unites">{#each tableau?.unites ?? ['s', repere.unite, repere.unite] as u}<th>{u}</th>{/each}<th class="suppr"></th></tr>
         </thead>
         <tbody>
           {#if tableau}
             {#each tableau.colonnes[0] as _, i}
-              <tr class:courante={lignes[i]?.image === image} onclick={() => allerA(lignes[i].image)}>
+              <tr class:courante={lignes[i]?.image === image} onclick={() => allerA(lignes[i].image)} title="Aller à l'image {lignes[i]?.image} (pour la repointer : « Mesurer » puis cliquer)">
                 {#each tableau.colonnes as c}<td>{formatNombre(c[i])}</td>{/each}
+                <td class="suppr"><button onclick={(e) => { e.stopPropagation(); supprimerLigne(i); }} title="Supprimer les points de cette image" aria-label="Supprimer la ligne">×</button></td>
               </tr>
             {/each}
           {/if}
         </tbody>
       </table>
+      {#if tableau}<p class="astuce">Un point faux ? × le supprime ; ou allez à son image, « Mesurer » et cliquez : il est remplacé.</p>{/if}
     </div>
+    {/if}
   </div>
 
   <div class="defilement">
@@ -958,9 +1064,31 @@
 </div>
 
 <style>
-  .pointage { position: fixed; inset: 0; z-index: 900; background: #f0f0f0; display: flex; flex-direction: column; font-size: 14px; }
-  .barre, .options, .defilement { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 4px 8px; border-bottom: 1px solid #ccc; background: #fafafa; }
-  .options { background: #f3f3f3; font-size: 13px; }
+  .pointage { position: fixed; inset: 0; z-index: 900; background: var(--fond, #f0f0f0); display: flex; flex-direction: column; font-size: 14px; }
+  .titre-pointage { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; background: #fff; border-bottom: 1px solid var(--bord-clair, #d9d9d9); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .titre-pointage .logo { color: var(--bleu-regressi, #0a64c8); font-size: 16px; }
+  .barre, .options, .defilement { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; padding: 3px 6px; border-bottom: 1px solid var(--bord-clair, #d9d9d9); background: var(--barre, #f3f3f3); }
+  .barre > button, .options > button, .defilement button { border: 1px solid transparent; background: none; padding: 3px 8px; border-radius: 0; cursor: default; }
+  .barre > button:hover:not(:disabled), .options > button:hover:not(:disabled), .defilement button:hover:not(:disabled) { border-color: #b9b9b9; background: #e5f1fb; }
+  .barre > button:disabled, .options > button:disabled { color: #9a9a9a; }
+  .barre > button.etape { border-color: #c9c9c9; background: #fff; }
+  .options { font-size: 13px; }
+  .options.avancees { background: #fafafa; }
+  .bouton-reglages, .bouton-tableau { margin-left: auto; }
+  .bouton-tableau { margin-left: 0; }
+  .bouton-reglages.actif, .bouton-tableau.actif { border-color: #9a9a9a !important; background: #fff !important; }
+  .ralenti { color: #b05000; font-weight: bold; }
+  .zoom { position: absolute; top: 6px; left: 6px; display: flex; gap: 2px; align-items: center; background: rgba(255,255,255,.85); border: 1px solid #aaa; padding: 2px; font-size: 12px; }
+  .zoom button { min-width: 28px; height: 24px; padding: 0 4px; border: 1px solid #bbb; background: #fff; }
+  .zoom span { padding: 0 6px; color: #333; }
+  .suppr { width: 22px; padding: 0 !important; text-align: center !important; }
+  .suppr button { border: none; background: none; color: #b00; font-size: 15px; line-height: 1; padding: 1px 4px; visibility: hidden; }
+  tr:hover .suppr button, tr.courante .suppr button { visibility: visible; }
+  .astuce { font-size: 12px; color: #666; padding: 4px 6px; margin: 0; }
+  @media (max-width: 799px) {
+    .tableau { position: absolute; right: 0; top: 0; bottom: 0; z-index: 4; box-shadow: -3px 0 10px #0003; width: min(300px, 80vw) !important; }
+    .centre { position: relative; }
+  }
   .options input[type='number'] { width: 48px; }
   .court { width: 60px; }
   .sep { width: 1px; height: 22px; background: #ccc; }
