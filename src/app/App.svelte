@@ -216,6 +216,7 @@
         { label: 'Enregistrer', raccourci: 'F2', action: () => enregistrer(false), inactif: !ouvert },
         { label: 'Enregistrer sous..', action: () => enregistrer(true), inactif: !ouvert },
         { label: 'Envoyer', action: () => envoyer(), inactif: !ouvert },
+        { label: 'Fermer', action: () => app.fermerDocument(), inactif: !ouvert },
         { label: 'Recevoir', action: () => ouvrirFichier() },
         { label: 'Fusionner', action: async () => { const f = await choisirFichier(); if (f) app.fusionner(f.octets, f.nom, decoderTexte); }, inactif: !ouvert },
         { label: 'Importer traitements', action: async () => { const f = await choisirFichier('.rw3,.RW3'); if (f) app.importerTraitementsDe(f.octets, f.nom); }, inactif: !ouvert },
@@ -387,11 +388,11 @@
     <button class="tb-btn petit" title="Enregistrer (F2)" onclick={() => enregistrer(false)} disabled={!ouvert}>{@html ICONES.enregistrer}</button>
     <button class="tb-btn petit" title="Ouvrir un fichier (F3)" onclick={() => ouvrirFichier()}>{@html ICONES.ouvrir}</button>
     <button class="tb-btn petit" title="Annuler suppression" onclick={() => app.annulerSuppression()} disabled={!ouvert}>{@html ICONES.annuler}</button>
-    <button class="tb-btn" class:actif={ouvert && (app.fenetre === 'grandeurs' || (tuile && app.fenetre2 === 'grandeurs'))} onclick={() => voir('grandeurs')} disabled={!ouvert}>{@html ICONES.grandeurs}Grandeurs</button>
+    <button class="tb-btn" class:actif={ouvert && (app.fenetre === 'grandeurs' || (tuile && app.fenetre2 === 'grandeurs'))} onclick={() => voir('grandeurs')} disabled={!ouvert} title="Fenêtre grandeurs">{@html ICONES.grandeurs}Grandeurs</button>
     <button class="tb-btn" class:actif={ouvert && (app.fenetre === 'graphe' || (tuile && app.fenetre2 === 'graphe'))} onclick={() => voir('graphe')} disabled={!ouvert} title="Fenêtre graphique des variables (F5)">{@html ICONES.graphe}Graphe</button>
     <button class="tb-btn" class:actif={ouvert && (app.fenetre === 'fourier' || (tuile && app.fenetre2 === 'fourier'))} onclick={() => voir('fourier')} disabled={!ouvert} title="Fenêtre spectre de Fourier">{@html ICONES.fourier}Fourier</button>
     <button class="tb-btn" class:actif={ouvert && (app.fenetre === 'statistique' || (tuile && app.fenetre2 === 'statistique'))} onclick={() => voir('statistique')} disabled={!ouvert} title="Fenêtre statistique">{@html ICONES.statistique}Statistique</button>
-    <button class="tb-btn" class:actif={ouvert && (app.fenetre === 'grapheEuler' || (tuile && app.fenetre2 === 'grapheEuler'))} onclick={() => voir('grapheEuler')} disabled={!ouvert}>{@html ICONES.euler}Graphe Euler</button>
+    <button class="tb-btn" class:actif={ouvert && (app.fenetre === 'grapheEuler' || (tuile && app.fenetre2 === 'grapheEuler'))} onclick={() => voir('grapheEuler')} disabled={!ouvert} title="Graphe Euler">{@html ICONES.euler}Graphe Euler</button>
   </div>
 
   {#if app.doc}

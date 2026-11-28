@@ -221,7 +221,7 @@
     fin: number;
   }
 
-  const donnees = $derived.by((): { courbes: Courbe[]; modeles: Courbe[]; bornes: Borne[]; nomX: string; nomY: string; grille: boolean } => {
+  const donnees = $derived.by((): { courbes: Courbe[]; modeles: Courbe[]; bornes: Borne[]; nomX: string; nomY: string; nomsY?: { texte: string; couleur: string }[]; grille: boolean } => {
     ctx.version;
     const ws = ctx.ws;
     const vide = { courbes: [], modeles: [], bornes: [], nomX: '', nomY: '', grille: false };
@@ -324,7 +324,8 @@
       const g = ws.byName(nom);
       return g?.unite ? `${nom}/${g.unite}` : nom;
     };
-    return { courbes: out, modeles, bornes, nomX: etiquette(nomX), nomY: nomsY.map(etiquette).join(' ; '), grille: !!opt && (opt.options & OG_GRILLE) !== 0 };
+    const nomsColores = nomsY.map((ny) => ({ texte: etiquette(ny), couleur: out.find((k) => k.nomY === ny)?.couleur ?? '#000' }));
+    return { courbes: out, modeles, bornes, nomX: etiquette(nomX), nomY: nomsY.map(etiquette).join(' ; '), nomsY: superpose ? undefined : nomsColores, grille: !!opt && (opt.options & OG_GRILLE) !== 0 };
   });
 
   /** Identification des pages superposées (IdentifierPages) */
@@ -444,7 +445,7 @@
       b = { xmin, xmax, ymin, ymax };
     }
     const visibles = courbesAnimees(c.courbes);
-    repere = dessiner(ctx, w, h, { nomX: c.nomX, nomY: c.nomY, grille: c.grille, ...b }, [...visibles, ...c.modeles]);
+    repere = dessiner(ctx, w, h, { nomX: c.nomX, nomY: c.nomY, nomsY: c.nomsY, grille: c.grille, ...b }, [...visibles, ...c.modeles]);
     // Repère orthonormé (option ORTHO, données de pointage vidéo) : même échelle sur les deux axes
     if (!vue && orthonorme()) {
       const r0 = repere;
@@ -454,7 +455,7 @@
         const cx = (b.xmin + b.xmax) / 2, cy = (b.ymin + b.ymax) / 2;
         const dx = (k * (r0.droite - r0.gauche)) / 2, dy = (k * (r0.bas - r0.haut)) / 2;
         b = { xmin: cx - dx, xmax: cx + dx, ymin: cy - dy, ymax: cy + dy };
-        repere = dessiner(ctx, w, h, { nomX: c.nomX, nomY: c.nomY, grille: c.grille, ...b }, [...visibles, ...c.modeles]);
+        repere = dessiner(ctx, w, h, { nomX: c.nomX, nomY: c.nomY, nomsY: c.nomsY, grille: c.grille, ...b }, [...visibles, ...c.modeles]);
       }
     }
     bornesCourantes = b;
@@ -694,6 +695,19 @@
   }
 
   function touche(e: KeyboardEvent) {
+    // F9 : panneau de modélisation ; Alt+C : coordonnées (raccourcis de Regressi)
+    if (!secondaire && !residus && canvas?.offsetParent) {
+      if (e.key === 'F9') {
+        e.preventDefault();
+        ctx.voletModele = !ctx.voletModele;
+        return;
+      }
+      if (e.altKey && (e.key === 'c' || e.key === 'C')) {
+        e.preventDefault();
+        coord = true;
+        return;
+      }
+    }
     if (e.key === 'Escape') {
       // Fin réticule (ESC)
       if (outil !== 'standard' || reticules.length) {
@@ -768,7 +782,7 @@
     for (const b of donnees.bornes) {
       for (const cote of ['debut', 'fin'] as const) {
         const bx = repere.versEcranX(X[cote === 'debut' ? b.debut : b.fin]);
-        if (Math.abs(bx - px) <= 13) return { m: b.m, cote, px: bx };
+        if (Math.abs(bx - px) <= (doigt ? 24 : 13)) return { m: b.m, cote, px: bx };
       }
     }
     return null;
@@ -906,6 +920,25 @@
     };
   }
 
+  /** Écran tactile : poignées plus larges */
+  const doigt = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+  let appuiLong: ReturnType<typeof setTimeout> | null = null;
+
+  /** Appui long au doigt : menu local (équivalent du clic droit) */
+  function toucheDebut(e: TouchEvent) {
+    if (residus || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const x = t.clientX, y = t.clientY;
+    appuiLong = setTimeout(() => {
+      const r = zone!.getBoundingClientRect();
+      menuLocal = { x: x - r.left, y: y - r.top };
+    }, 600);
+  }
+  function toucheFin() {
+    if (appuiLong) clearTimeout(appuiLong);
+    appuiLong = null;
+  }
+
   function ouvrirMenuLocal(e: MouseEvent) {
     e.preventDefault();
     const r = zone!.getBoundingClientRect();
@@ -938,7 +971,7 @@
       {:else}
       <div class="boutons compacts">
         <span class="menu-outils">
-          <button class="bouton" class:actif={outil !== 'standard' || menuOutils} onclick={() => (menuOutils = !menuOutils)}>{@html ICONES.outils}Outils</button>
+          <button class="bouton" class:actif={outil !== 'standard' || menuOutils} title="Outils graphiques : réticules, tangente, texte…" onclick={() => (menuOutils = !menuOutils)}>{@html ICONES.outils}Outils</button>
           {#if menuOutils}
             <div class="liste-outils" role="menu">
               {#each MENU_OUTILS as item}
@@ -953,8 +986,8 @@
             </div>
           {/if}
         </span>
-        {#if !secondaire}<button class="bouton" class:actif={ctx.voletModele} onclick={() => (ctx.voletModele = !ctx.voletModele)}>{@html ICONES.modele}Modél.</button>{/if}
-        <button class="bouton" class:actif={coord} title="Coordonnées du graphe : abscisse, ordonnées, représentation" onclick={() => (coord = true)}>{@html ICONES.coord}Coord.</button>
+        {#if !secondaire}<button class="bouton" class:actif={ctx.voletModele} title="Modélisation (F9)" onclick={() => (ctx.voletModele = !ctx.voletModele)}>{@html ICONES.modele}Modél.</button>{/if}
+        <button class="bouton" class:actif={coord} title="Coordonnées du graphe (Alt+C)" onclick={() => (coord = true)}>{@html ICONES.coord}Coord.</button>
         <button class="bouton" class:actif={ctx.afficheIncert && avecIncert} disabled={!avecIncert}
           title={avecIncert ? 'Tracé des incertitudes' : 'Pas d’incertitudes définies pour ces grandeurs'}
           onclick={() => (ctx.afficheIncert = !ctx.afficheIncert)}>{@html ICONES.incert}Incert.</button>
@@ -1006,7 +1039,7 @@
             </span>
           {/if}
         {/if}
-        <button class="bouton" onclick={copierGraphe}>{@html ICONES.copiergr}Copier gr.</button>
+        <button class="bouton" title="Copier le graphe dans le presse-papiers" onclick={copierGraphe}>{@html ICONES.copiergr}Copier gr.</button>
       </div>
       {/if}
       {#if !residus}
@@ -1014,7 +1047,7 @@
         {#each ctx.ws?.variables ?? [] as g}
           <button class:y={ctx.axesY.includes(g.nom)} onclick={() => basculerY(g.nom)} title={g.nom === ctx.axeX ? 'Abscisse' : 'Ordonnée'}>{g.nom}</button>
         {/each}
-        {#if !secondaire}<span class="aide">Cliquer pour définir l'ordonnée ; « Coord. » pour l'abscisse et la représentation</span>{/if}
+        {#if !secondaire}<span class="aide aide-axes">Cliquer pour définir l'ordonnée ; « Coord. » pour l'abscisse et la représentation</span>{/if}
         {#if !ctx.parametres && (ctx.ws?.pages.length ?? 0) > 1}
           <label class="superpose" title="Trace toutes les pages actives (Pages > Sélectionner), une couleur par page">
             <input type="checkbox" checked={ctx.superposePages} onchange={(e) => (ctx.superposePages = e.currentTarget.checked)} /> Superposer les pages
@@ -1054,7 +1087,7 @@
       {/if}
       <div class="zone-graphes" class:dessous={app.nGraphes === 'dessous'}>
       <div class="graphe-canvas" bind:this={zone}>
-        <canvas bind:this={canvas} onmousemove={bouge} onmousedown={appuie} oncontextmenu={residus ? undefined : ouvrirMenuLocal} onmouseleave={() => { curseur = null; fugitif = null; }}></canvas>
+        <canvas bind:this={canvas} onmousemove={bouge} onmousedown={appuie} oncontextmenu={residus ? undefined : ouvrirMenuLocal} ontouchstart={toucheDebut} ontouchend={toucheFin} ontouchmove={toucheFin} onmouseleave={() => { curseur = null; fugitif = null; }}></canvas>
         {#if menuLocal}
           <div class="liste-outils menu-local" role="menu" style:left="{menuLocal.x}px" style:top="{menuLocal.y}px">
             <button onclick={() => { menuLocal = null; coord = true; }}>Coordonnées</button>
@@ -1073,8 +1106,6 @@
         {/if}
         {#if infos.length}
           <div class="infos-outil">{#each infos as l}<div>{l}</div>{/each}</div>
-        {:else if curseur && outil === 'standard'}
-          <div class="coord-info">{donnees.nomX.split('/')[0]} = {formatNombre(curseur.x)} ; {ctx.axesY[0] ?? ''} = {formatNombre(curseur.y)}</div>
         {/if}
         {#if outil !== 'standard'}
           <div class="aide-outil">
@@ -1094,6 +1125,13 @@
         <div class="graphe-second"><Graphe ctx={ctxSecond} secondaire /></div>
       {/if}
       </div>
+      {#if !secondaire && !residus}
+        <div class="etat-graphe">
+          <span class="etat-coord">{#if curseur}{donnees.nomX.split('/')[0]} = {formatNombre(curseur.x)} ; {ctx.axesY[0] ?? ''} = {formatNombre(curseur.y)}{:else}&nbsp;{/if}</span>
+          {#if !ctx.parametres && (ctx.ws?.pages.length ?? 0) > 1}<span>Page {ctx.page + 1}/{ctx.ws?.pages.length}</span>{/if}
+          {#if ctx.voletModele && ctx.modele?.definie}<span>Modèle : {ctx.modele.modeles.map((m) => m.y.nom).join(', ')}</span>{/if}
+        </div>
+      {/if}
       {#if !secondaire && !ctx.parametres && app.residus}
         <div class="graphe-residus"><Graphe {ctx} secondaire residus /></div>
       {/if}

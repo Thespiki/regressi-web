@@ -103,7 +103,15 @@ textarea.memo { flex: 1; border: none; resize: none; font-family: 'Segoe UI', sy
 .graphe-corps { flex: 1; display: flex; min-height: 0; }
 .bandeau-modele { width: 20px; background: var(--bleu-regressi); display: flex; align-items: center; justify-content: center; cursor: default; }
 .bandeau-modele span { writing-mode: vertical-rl; transform: rotate(180deg); background: #eee; font-size: 13px; padding: 6px 1px; }
-.graphe-droite { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.graphe-droite { flex: 1; display: flex; flex-direction: column; min-width: 0; container-type: inline-size; }
+/* Écran étroit (vidéoprojecteur, petit portable) : icônes seules, le nom s'affiche au survol */
+@container (max-width: 760px) {
+  .boutons.compacts .bouton { font-size: 0; gap: 0; padding: 3px 6px; }
+  .boutons.compacts .bouton svg { width: 18px; height: 18px; }
+  .aide-axes { display: none; }
+}
+.etat-graphe { display: flex; gap: 16px; align-items: center; height: 22px; padding: 0 8px; border-top: 1px solid var(--bord-clair); background: var(--barre); font-size: 13px; color: #333; white-space: nowrap; overflow: hidden; }
+.etat-graphe .etat-coord { min-width: 220px; }
 .choix-axes { display: flex; align-items: center; gap: 0; padding: 4px; font-size: 14px; }
 .choix-axes button { border: 1px solid #aaa; background: #fff; padding: 1px 6px; font-size: 15px; }
 .choix-axes button.y { background: #e5f1fb; }
@@ -156,7 +164,7 @@ textarea.memo { flex: 1; border: none; resize: none; font-family: 'Segoe UI', sy
   .graphe-canvas { position: relative; height: 150mm !important; flex: 1; }
   .graphe-canvas canvas { width: 100% !important; height: 100% !important; object-fit: contain; }
   textarea { border: none !important; resize: none; overflow: visible; }
-  .coord-info { display: none; }
+  .coord-info, .etat-graphe { display: none !important; }
   .panneau-gauche { display: none !important; }
   .grille-zone { overflow: visible !important; position: static !important; }
   table.grille thead th { position: static !important; }
@@ -181,4 +189,12 @@ textarea.memo { flex: 1; border: none; resize: none; font-family: 'Segoe UI', sy
 
 .bouton-lien { display: inline-block; padding: 3px 10px; border: 1px solid #888; border-radius: 3px; background: #f4f4f4; color: #000; text-decoration: none; font-size: 13px; }
 .bouton-lien:hover { background: #e6e6e6; }
-.retour-pointage { position: fixed; right: 12px; bottom: 12px; z-index: 950; padding: 8px 14px; font-weight: bold; background: #1d4f91; color: #fff; border: 0; border-radius: 4px; box-shadow: 0 2px 8px #0004; cursor: pointer; }
+.retour-pointage { position: fixed; right: 8px; top: 2px; z-index: 950; padding: 2px 12px; font-size: 13px; font-weight: bold; background: #1d4f91; color: #fff; border: 0; border-radius: 4px; box-shadow: 0 2px 8px #0004; cursor: pointer; }
+
+/* Écran étroit : barre principale en icônes seules (le nom reste dans l'infobulle) */
+@media (max-width: 700px) {
+  .toolbar .tb-btn { font-size: 0; gap: 0; padding: 0 8px; }
+}
+@media (max-width: 700px) {
+  .retour-pointage { padding: 2px 8px; font-size: 12px; }
+}

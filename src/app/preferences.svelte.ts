@@ -106,6 +106,16 @@ export function sauvegarder(nom: string, octets: Uint8Array, modifie = true): bo
   }
 }
 
+/** La sauvegarde reste récupérable (Edition > Récupération) mais n'est plus reprise au chargement */
+export function oublierSauvegarde() {
+  try {
+    const t = localStorage.getItem(CLE_SAUVEGARDE);
+    if (t) localStorage.setItem(CLE_SAUVEGARDE, JSON.stringify({ ...JSON.parse(t), session: false }));
+  } catch {
+    /* sans conséquence */
+  }
+}
+
 export function lireSauvegarde(): Sauvegarde | null {
   try {
     const t = localStorage.getItem(CLE_SAUVEGARDE);

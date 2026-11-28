@@ -113,3 +113,13 @@ ont été relevés dans Regressi 64 bits (le 27/11/2026) et sont figés dans `te
 - Le travail est gardé dans le navigateur : document Regressi (localStorage) et vidéo de pointage
   (IndexedDB, jusqu'à 1,5 Go). Rechargement testé. « ↩ Regressi » cache le pointage sans le fermer.
 - À vérifier : très grosses vidéos (quota du navigateur), navigation privée (rien n'est gardé).
+
+## Interface (écrans étroits, tactile)
+
+- Graphe : icônes seules sous 760 px de large (nom au survol), barre principale sous 700 px ;
+  noms des ordonnées colorés ; ligne d'état (coordonnées, page) ; F9 et Alt+C.
+- Tactile : appui long sur le graphe = menu du clic droit ; bornes de modélisation plus larges
+  au doigt. À essayer sur une vraie tablette ou un Chromebook tactile.
+- Fichier > Fermer (absent de Regressi) : retour à l'accueil, la reprise automatique est oubliée.
+- Pointage : réglages avancés repliés, zoom molette / clic droit glissé, trajectoire, suppression
+  d'une ligne, tableau en panneau sous 800 px. Le zoom au doigt (pincer) n'est pas géré.

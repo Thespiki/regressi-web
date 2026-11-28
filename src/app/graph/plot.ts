@@ -34,6 +34,8 @@ export interface Axes {
   ymax: number;
   /** Tracé de grille (OgQuadrillage) */
   grille?: boolean;
+  /** Noms des ordonnées, chacun de la couleur de sa courbe (comme Regressi) */
+  nomsY?: { texte: string; couleur: string }[];
 }
 
 export interface Repere {
@@ -197,7 +199,15 @@ export function dessiner(ctx: CanvasRenderingContext2D, largeur: number, hauteur
   // Noms des axes « V/V » et « t/s »
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
-  ctx.fillText(axes.nomY, xAxeY - 40, haut - 14);
+  if (axes.nomsY && axes.nomsY.length > 1) {
+    let x = xAxeY - 40;
+    axes.nomsY.forEach((n, k) => {
+      ctx.fillStyle = n.couleur;
+      ctx.fillText(n.texte, x, haut - 14);
+      x += ctx.measureText(n.texte + (k < axes.nomsY!.length - 1 ? '  ' : '')).width;
+    });
+    ctx.fillStyle = '#000';
+  } else ctx.fillText(axes.nomY, xAxeY - 40, haut - 14);
   ctx.textAlign = 'right';
   ctx.fillText(axes.nomX, droite + 14, bas + 64);
 

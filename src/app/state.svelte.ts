@@ -10,7 +10,7 @@ import { Workspace } from '../core/calc/workspace';
 import { readRw3, writeRw3 } from '../core/rw3/document';
 import { Modelisation, type CalculPage } from '../core/modele/modelisation';
 import { calculerPage, type CalculPageMode } from '../core/pagecalc';
-import { prefs, lireSauvegarde, sauvegarder } from './preferences.svelte';
+import { prefs, lireSauvegarde, oublierSauvegarde, sauvegarder } from './preferences.svelte';
 
 export type Fenetre = 'grandeurs' | 'graphe' | 'fourier' | 'statistique' | 'grapheParam' | 'grapheEuler' | 'graphe3D';
 /** Seconde fenêtre affichée dans une mosaïque (Fenêtre > mosaïque) */
@@ -365,6 +365,17 @@ class AppState {
     this.fileHandle = null;
     this.modifie = true;
     return true;
+  }
+
+  /** Fichier > Fermer : retour à l'écran d'accueil (la reprise automatique est oubliée) */
+  fermerDocument() {
+    if (this.modifie && !confirm('Le document a été modifié et pas enregistré. Le fermer quand même ?')) return;
+    this.doc = null;
+    this.ws = null;
+    this.nomFichier = '';
+    this.fileHandle = null;
+    this.modifie = false;
+    oublierSauvegarde();
   }
 
   /** Au chargement de la page : reprend le document de la session précédente, sans question */
