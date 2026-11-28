@@ -4,7 +4,7 @@
    * la vidéo reste sur l'ordinateur ; on place l'origine, les axes et l'étalon, on clique sur
    * le ou les points de chaque image, puis « Traiter » envoie t, x, y au traitement.
    */
-  import { onDestroy } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { app } from '../state.svelte';
   import { formatNombre, lireNombre } from '../format';
   import {
@@ -12,6 +12,7 @@
     type Mesures, type Pt, type Repere,
   } from '../../core/pointage/pointage';
   import { luminance, suivreCible, superposerImage } from '../../core/pointage/suivi';
+  import { aConvertirDirectement, convertirVideo } from './conversion';
 
   let { fermer, fichier = null }: { fermer: () => void; fichier?: File | null } = $props();
 
@@ -89,24 +90,61 @@
   // Chargement
 
   $effect(() => {
-    if (fichier) ouvrir(fichier);
+    const f = fichier;
+    if (f) untrack(() => ouvrir(f));
   });
 
-  async function ouvrir(f: File) {
+  /** Fichier choisi par l'utilisateur (avant une éventuelle conversion) */
+  let original: File | null = null;
+  /** Cadence lue par ffmpeg lors d'une conversion */
+  let cadenceConnue: number | null = null;
+  let converti = false;
+
+  async function ouvrir(f: File, dejaConverti = false) {
     arreterCamera();
     if (url) URL.revokeObjectURL(url);
     lignes = [];
     enCours = [];
     mesure = false;
     erreur = '';
-    nomFichier = f.name;
+    if (!dejaConverti) {
+      original = f;
+      cadenceConnue = null;
+      nomFichier = f.name;
+    }
+    converti = dejaConverti;
+    url = '';
+    largeur = 0;
+    if (!dejaConverti && aConvertirDirectement(f.name)) return void convertir();
     url = URL.createObjectURL(f);
+  }
+
+  /** Le navigateur ne lit pas cette vidéo : conversion en MP4 H.264 par ffmpeg (WebAssembly) */
+  async function convertir() {
+    if (!original || converti) {
+      erreur = 'Cette vidéo n’est pas lisible, même après conversion.';
+      chargement = '';
+      return;
+    }
+    try {
+      const r = await convertirVideo(original, (t) => (chargement = t));
+      cadenceConnue = r.cadence;
+      chargement = '';
+      await ouvrir(r.fichier, true);
+    } catch (e) {
+      chargement = '';
+      erreur = (e as Error).message;
+    }
+  }
+
+  function erreurLecture() {
+    if (url) convertir();
   }
 
   function choisirFichier() {
     const i = document.createElement('input');
     i.type = 'file';
-    i.accept = 'video/*,.mp4,.webm,.mov,.avi,.mkv,.m4v';
+    i.accept = 'video/*,.mp4,.m4v,.mov,.webm,.mkv,.avi,.wmv,.asf,.flv,.3gp,.3g2,.mpg,.mpeg,.ts,.mts,.m2ts,.ogv,.vob,.divx,.f4v';
     i.onchange = () => i.files?.[0] && ouvrir(i.files[0]);
     i.click();
   }
@@ -116,13 +154,10 @@
     largeur = v.videoWidth;
     hauteur = v.videoHeight;
     duree = Number.isFinite(v.duration) ? v.duration : await dureeReelle(v);
-    if (!largeur || !hauteur) {
-      erreur = 'Ce format de vidéo n\'est pas lu par le navigateur : convertissez-la en MP4 (H.264) ou WebM.';
-      return;
-    }
+    if (!largeur || !hauteur) return void convertir();
     repere = { ...repereDefaut(largeur, hauteur), longueur: repere.longueur, unite: repere.unite };
     chargement = 'Mesure de la cadence…';
-    const f = await mesurerCadence(v);
+    const f = cadenceConnue ?? (await mesurerCadence(v));
     cadenceFichier = f ?? 30;
     cadenceReelle = f ?? 30;
     if (!f) erreur = 'Cadence non détectée : vérifiez le nombre d\'images par seconde.';
@@ -666,7 +701,7 @@
   <div class="centre">
     <div class="ecran" bind:this={zone}>
       <!-- svelte-ignore a11y_media_has_caption -->
-      <video bind:this={video} src={url || undefined} onloadedmetadata={metadonnees} preload="auto" playsinline muted></video>
+      <video bind:this={video} src={url || undefined} onloadedmetadata={metadonnees} onerror={erreurLecture} preload="auto" playsinline muted></video>
       <canvas bind:this={canvas} onpointerdown={appuie} onpointermove={bouge} onpointerup={relache} onpointerleave={() => (souris = null)}></canvas>
       {#if !url && !camera}
         <div class="vide">

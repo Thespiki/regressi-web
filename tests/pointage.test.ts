@@ -131,3 +131,13 @@ describe('Image : profil d\'intensité', () => {
     expect(p.position[10]).toBeCloseTo(Math.hypot(10, 10), 10);
   });
 });
+
+import { cadenceDepuisJournal } from '../src/app/pointage/conversion';
+
+describe('Pointage : cadence lue par ffmpeg', () => {
+  it('fps, sinon tbr', () => {
+    expect(cadenceDepuisJournal('  Stream #0:0[0x1](und): Video: hevc (Main), yuv420p, 1920x1080, 23001 kb/s, 239.76 fps, 240 tbr, 600 tbn')).toBeCloseTo(239.76, 5);
+    expect(cadenceDepuisJournal('  Stream #0:0: Video: mpeg4 (XVID), yuv420p, 640x480, 30 tbr, 30 tbn')).toBe(30);
+    expect(cadenceDepuisJournal('rien')).toBeNull();
+  });
+});

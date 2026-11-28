@@ -4,7 +4,7 @@
    * long d'un segment d'une photo (interférences, diffraction), mesure de distance avec une
    * échelle. « Traiter » envoie x et l'intensité au traitement.
    */
-  import { onDestroy } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { app } from '../state.svelte';
   import { formatNombre, lireNombre } from '../format';
   import { profilIntensite, type Profil } from '../../core/pointage/profil';
@@ -92,7 +92,8 @@
   }
 
   $effect(() => {
-    if (fichier) charger(fichier);
+    const f = fichier;
+    if (f) untrack(() => charger(f));
   });
 
   async function webcam() {

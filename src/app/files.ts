@@ -10,12 +10,12 @@ const TYPES = [
   { description: 'Fichiers Regressi', accept: { 'application/octet-stream': ['.rw3'] } },
   { description: 'Tableaux de valeurs (texte, CSV)', accept: { 'text/plain': ['.txt', '.csv', '.dat'] } },
   { description: 'Ephémérides IMCCE (VOTable)', accept: { 'text/xml': ['.xml'] } },
-  { description: 'Vidéos (pointage)', accept: { 'video/*': ['.mp4', '.webm', '.mov', '.avi', '.mkv', '.m4v'] } },
+  { description: 'Vidéos (pointage)', accept: { 'video/*': ['.mp4', '.m4v', '.mov', '.webm', '.mkv', '.avi', '.wmv', '.flv', '.3gp', '.mpg', '.mpeg', '.mts', '.m2ts', '.ogv'] } },
   { description: 'Images (intensité lumineuse)', accept: { 'image/*': ['.png', '.jpg', '.jpeg', '.bmp', '.gif', '.webp'] } },
 ];
-const ACCEPT = '.rw3,.RW3,.txt,.csv,.dat,.tsv,.xml,.mp4,.webm,.mov,.avi,.mkv,.m4v,.png,.jpg,.jpeg,.bmp,.gif,.webp';
+const ACCEPT = '.rw3,.RW3,.txt,.csv,.dat,.tsv,.xml,.mp4,.m4v,.mov,.webm,.mkv,.avi,.wmv,.asf,.flv,.3gp,.3g2,.mpg,.mpeg,.ts,.mts,.m2ts,.ogv,.vob,.divx,.f4v,.png,.jpg,.jpeg,.bmp,.gif,.webp';
 
-const estVideo = (nom: string) => /\.(mp4|webm|mov|avi|mkv|m4v|mpg|mpeg|wmv|asf)$/i.test(nom);
+const estVideo = (nom: string) => /\.(mp4|m4v|mov|webm|mkv|avi|wmv|asf|flv|3gp|3g2|mpg|mpeg|ts|mts|m2ts|ogv|vob|divx|f4v|hevc)$/i.test(nom);
 const estImage = (nom: string) => /\.(png|jpe?g|bmp|gif|webp)$/i.test(nom);
 
 /** Texte d'un fichier : UTF-8, sinon Windows-1252 (fichiers des anciens logiciels) */

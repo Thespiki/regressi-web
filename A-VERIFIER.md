@@ -96,3 +96,11 @@ ont été relevés dans Regressi 64 bits (le 27/11/2026) et sont figés dans `te
   colonnes de texte (nom de l'astre) ne sont pas gardées ; pas de graphe polaire.
 - **Aide** : pages HTML de l'aide de Regressi telles quelles (elles décrivent la version
   Windows : certaines touches et boîtes de dialogue diffèrent).
+
+## Formats vidéo
+
+- Vidéos que le navigateur ne lit pas (AVI, WMV, FLV, MPG, HEVC sans décodeur…) : conversion
+  automatique en MP4 H.264 par ffmpeg.wasm, sur l'ordinateur. Le moteur (~30 Mo) vient du CDN
+  jsDelivr la première fois : il faut une connexion Internet pour la première conversion.
+  Testé sur AVI (XviD), WMV, FLV, MPG, MKV et MOV HEVC générés ; à essayer sur de vraies vidéos
+  de téléphone (ralentis 120/240 images/s, cadence variable) et sur de gros fichiers (mémoire).

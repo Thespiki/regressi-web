@@ -19,6 +19,8 @@ import { svelte } from '@sveltejs/vite-plugin-svelte';
 export default defineConfig({
   plugins: [svelte(), versionServiceWorker()],
   base: './',
+  // ffmpeg.wasm lance son propre worker : ne pas le pré-empaqueter
+  optimizeDeps: { exclude: ['@ffmpeg/ffmpeg', '@ffmpeg/util'] },
   build: { target: 'es2022', sourcemap: true },
   // Développement : autoriser la lecture des exemples officiels (dossier sources/, jamais publié)
   server: { fs: { allow: ['.', '../sources', resolve(realpathSync.native(fileURLToPath(new URL('.', import.meta.url))), '../sources')] } },
