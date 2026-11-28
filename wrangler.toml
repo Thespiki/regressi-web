@@ -9,4 +9,4 @@ compatibility_date = "2026-11-01"
 # (remplacer l'id après « npx wrangler kv namespace create RAPPORTS »)
 [[kv_namespaces]]
 binding = "RAPPORTS"
-id = "A_REMPLACER_PAR_L_ID_DU_KV"
+id = "96b898c3bb2c4efd94be786317a45de8"

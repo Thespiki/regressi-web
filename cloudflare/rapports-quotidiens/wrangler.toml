@@ -15,6 +15,6 @@ MAIL_A = "contactpointage@tmwebsites.fr"
 # Même espace KV que la Pages Function (remplacer l'id après « wrangler kv namespace create RAPPORTS »)
 [[kv_namespaces]]
 binding = "RAPPORTS"
-id = "A_REMPLACER_PAR_L_ID_DU_KV"
+id = "96b898c3bb2c4efd94be786317a45de8"
 
 # Secret à définir : npx wrangler secret put RESEND_API_KEY -c cloudflare/rapports-quotidiens/wrangler.toml
