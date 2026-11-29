@@ -29,6 +29,22 @@
 
   let dialogueClavier = $state(false);
   let dialogueRapport = $state(false);
+  // Avertissement « version en cours de développement », une fois par visite
+  let avertissement = $state((() => {
+    try {
+      return sessionStorage.getItem('regressi-web-avertissement') !== 'vu';
+    } catch {
+      return true;
+    }
+  })());
+  function fermerAvertissement() {
+    avertissement = false;
+    try {
+      sessionStorage.setItem('regressi-web-avertissement', 'vu');
+    } catch {
+      /* sans conséquence */
+    }
+  }
   let dialogueAcq = $state<'son' | 'arduino-temps' | 'arduino-point' | 'oscillo' | 'simulation' | null>(null);
   /** Nouveau document : on prévient si le document ouvert n'est pas enregistré (verifSauve) */
   function nouveauAcq(d: NonNullable<typeof dialogueAcq>) {
@@ -431,6 +447,7 @@
       <div class="accueil">
         <div class="carte">
           <h1>Regressi <span class="sous-titre">version web</span></h1>
+          <p class="en-cours">Version en cours de développement : certaines fonctions de Regressi manquent encore ou peuvent contenir des erreurs.</p>
           <p>
             Traitement de données expérimentales, modélisation et pointage vidéo, compatible avec les fichiers <b>.rw3</b>.
             Rien à installer : tout est calculé sur cet ordinateur, vos fichiers ne le quittent pas.
@@ -611,6 +628,23 @@
         <button onclick={() => { dialogueAcquisition = false; nouveauAcq('simulation'); }}>Simulation</button>
       </div>
       <div class="pied"><button onclick={() => (dialogueAcquisition = false)}>Fermer</button></div>
+    </div>
+  </div>
+{/if}
+
+{#if avertissement}
+  <div class="voile" role="presentation">
+    <div class="dialogue avertissement" role="dialog" aria-label="Version en cours de développement">
+      <div class="titre">Version en cours de développement</div>
+      <div class="contenu-avertissement">
+        <p>Cette version web de Regressi <b>n'est pas terminée</b> : certaines fonctions du logiciel d'origine manquent encore, et des résultats peuvent être erronés.</p>
+        <p>Vérifiez vos résultats importants et gardez une copie de vos fichiers.</p>
+        <p>Si quelque chose ne fonctionne pas comme dans Regressi, vous pouvez le signaler (Aide &gt; Signaler un bug / Suggérer).</p>
+      </div>
+      <div class="pied">
+        <button onclick={() => { fermerAvertissement(); dialogueRapport = true; }}>Signaler un problème</button>
+        <button class="ok" onclick={fermerAvertissement}>J'ai compris</button>
+      </div>
     </div>
   </div>
 {/if}

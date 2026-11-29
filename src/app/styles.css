@@ -205,3 +205,11 @@ textarea.memo { flex: 1; border: none; resize: none; font-family: 'Segoe UI', sy
 @keyframes sablier-tourne { to { transform: rotate(360deg); } }
 @media print { .sablier { display: none; } }
 table.grille tr.espace td { padding: 0; border: 0; min-width: 0; background: transparent; }
+
+/* Avertissement : version en cours de développement */
+.accueil .en-cours { background: #fff4d6; border-left: 4px solid #e0a000; padding: 6px 10px; font-size: 13px; color: #5a4300; }
+.dialogue.avertissement { max-width: 480px; }
+.avertissement .titre { background: #e0a000; color: #fff; }
+.contenu-avertissement { padding: 6px 16px; line-height: 1.45; }
+.avertissement .pied { display: flex; justify-content: flex-end; gap: 8px; }
+@media print { .accueil .en-cours { display: none; } }
