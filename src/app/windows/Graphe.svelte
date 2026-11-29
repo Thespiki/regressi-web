@@ -3,8 +3,9 @@
   import { untrack } from 'svelte';
   import { app } from '../state.svelte';
   import { ICONES } from '../icons';
-  import { bornesAuto, couleurDelphi, dessiner, type Courbe, type Repere } from '../graph/plot';
-  import { lireConfigGraphe, lireOptionsGraphe, OG_GRILLE, OG_ORTHONORME, TRACE_LIGNE, TRACE_POINT } from '../graph/config';
+  import { bornesAuto, bornesLog, couleurDelphi, dessiner, type Courbe, type Repere } from '../graph/plot';
+  import { bSpline } from '../../core/calc/bspline';
+  import { GRAD_LOG, lireConfigGraphe, lireOptionsGraphe, OG_GRILLE, OG_ORTHONORME, TRACE_LIGNE, TRACE_POINT } from '../graph/config';
   import CoordGraphe from './CoordGraphe.svelte';
   import { formatNombre, lireNombre } from '../format';
   import { interpole, penteLocale, pointProche, unitePente } from '../graph/outils';
@@ -221,7 +222,7 @@
     fin: number;
   }
 
-  const donnees = $derived.by((): { courbes: Courbe[]; modeles: Courbe[]; bornes: Borne[]; nomX: string; nomY: string; nomsY?: { texte: string; couleur: string }[]; grille: boolean } => {
+  const donnees = $derived.by((): { courbes: Courbe[]; modeles: Courbe[]; bornes: Borne[]; nomX: string; nomY: string; nomsY?: { texte: string; couleur: string }[]; grille: boolean; logX?: boolean; logY?: boolean } => {
     ctx.version;
     const ws = ctx.ws;
     const vide = { courbes: [], modeles: [], bornes: [], nomX: '', nomY: '', grille: false };
@@ -278,6 +279,7 @@
             motif: c?.motif,
             taille: opt ? Math.max(2, opt.dimPoint + 1) : undefined,
             epaisseur: opt ? Math.max(1.2, opt.epaisseur) : undefined,
+            lisse: c && c.ligne === 2 && (c.trace & TRACE_LIGNE) !== 0 ? lissage(xp, y, opt?.ordreLissage ?? 3) : undefined,
           });
         });
       }
@@ -325,7 +327,7 @@
       return g?.unite ? `${nom}/${g.unite}` : nom;
     };
     const nomsColores = nomsY.map((ny) => ({ texte: etiquette(ny), couleur: out.find((k) => k.nomY === ny)?.couleur ?? '#000' }));
-    return { courbes: out, modeles, bornes, nomX: etiquette(nomX), nomY: nomsY.map(etiquette).join(' ; '), nomsY: superpose ? undefined : nomsColores, grille: !!opt && (opt.options & OG_GRILLE) !== 0 };
+    return { courbes: out, modeles, bornes, nomX: etiquette(nomX), nomY: nomsY.map(etiquette).join(' ; '), nomsY: superpose ? undefined : nomsColores, grille: !!opt && (opt.options & OG_GRILLE) !== 0, logX: opt?.gradX === GRAD_LOG, logY: opt?.gradY === GRAD_LOG };
   });
 
   /** Identification des pages superposées (IdentifierPages) */
@@ -420,6 +422,13 @@
     g.restore();
   }
 
+  /** Ligne « Lissage » : B-spline des points définis (CalculBSpline) */
+  function lissage(x: Float64Array, y: Float64Array, ordre: number) {
+    const X: number[] = [], Y: number[] = [];
+    for (let i = 0; i < x.length; i++) if (Number.isFinite(x[i]) && Number.isFinite(y[i])) { X.push(x[i]); Y.push(y[i]); }
+    return bSpline(X, Y, ordre) ?? undefined;
+  }
+
   /** Option ORTHO de la section GRAPHE VAR (fichiers issus du pointage vidéo) */
   function orthonorme(): boolean {
     if (residus || ctx.parametres || !ctx.ws) return false;
@@ -440,14 +449,14 @@
     let b: Bornes;
     if (vue) b = vue;
     else {
-      const [xmin, xmax] = bornesAuto(c.courbes.map((k) => k.x), true);
-      const [ymin, ymax] = bornesAuto(c.courbes.map((k) => k.y), true);
+      const [xmin, xmax] = c.logX ? bornesLog(c.courbes.map((k) => k.x)) : bornesAuto(c.courbes.map((k) => k.x), true);
+      const [ymin, ymax] = c.logY ? bornesLog(c.courbes.map((k) => k.y)) : bornesAuto(c.courbes.map((k) => k.y), true);
       b = { xmin, xmax, ymin, ymax };
     }
     const visibles = courbesAnimees(c.courbes);
-    repere = dessiner(ctx, w, h, { nomX: c.nomX, nomY: c.nomY, nomsY: c.nomsY, grille: c.grille, ...b }, [...visibles, ...c.modeles]);
+    repere = dessiner(ctx, w, h, { nomX: c.nomX, nomY: c.nomY, nomsY: c.nomsY, grille: c.grille, logX: c.logX, logY: c.logY, ...b }, [...visibles, ...c.modeles]);
     // Repère orthonormé (option ORTHO, données de pointage vidéo) : même échelle sur les deux axes
-    if (!vue && orthonorme()) {
+    if (!vue && !c.logX && !c.logY && orthonorme()) {
       const r0 = repere;
       const kx = (b.xmax - b.xmin) / (r0.droite - r0.gauche), ky = (b.ymax - b.ymin) / (r0.bas - r0.haut);
       const k = Math.max(kx, ky);
@@ -455,7 +464,7 @@
         const cx = (b.xmin + b.xmax) / 2, cy = (b.ymin + b.ymax) / 2;
         const dx = (k * (r0.droite - r0.gauche)) / 2, dy = (k * (r0.bas - r0.haut)) / 2;
         b = { xmin: cx - dx, xmax: cx + dx, ymin: cy - dy, ymax: cy + dy };
-        repere = dessiner(ctx, w, h, { nomX: c.nomX, nomY: c.nomY, nomsY: c.nomsY, grille: c.grille, ...b }, [...visibles, ...c.modeles]);
+        repere = dessiner(ctx, w, h, { nomX: c.nomX, nomY: c.nomY, nomsY: c.nomsY, grille: c.grille, logX: c.logX, logY: c.logY, ...b }, [...visibles, ...c.modeles]);
       }
     }
     bornesCourantes = b;

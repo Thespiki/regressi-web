@@ -45,6 +45,10 @@
   let options = $state(depart.opt.options);
   let dimPoint = $state(depart.opt.dimPoint);
   let epaisseur = $state(depart.opt.epaisseur);
+  let gradX = $state(depart.opt.gradX);
+  let gradY = $state(depart.opt.gradY);
+  let ordreLissage = $state(depart.opt.ordreLissage);
+  const GRADUATIONS = ['linéaire', 'log.'];
   let vitesse = $state(app.vecteurVitesse);
   let acceleration = $state(app.vecteurAcceleration);
   let courante = $state(0);
@@ -89,7 +93,7 @@
       if (!(k.trace & (TRACE_LIGNE | TRACE_POINT))) return void (erreur = `${k.y} : cochez Ligne ou Point`);
       vus.add(k.y);
     }
-    ecrireConfigGraphe(fenetres(), $state.snapshot(courbes), { options, dimPoint, epaisseur }, nomSection);
+    ecrireConfigGraphe(fenetres(), $state.snapshot(courbes), { options, dimPoint, epaisseur, gradX, gradY, ordreLissage }, nomSection);
     ctx.axeX = courbes[0].x;
     ctx.axesY = courbes.map((k) => k.y);
     if (!ctx.parametres) {
@@ -122,6 +126,7 @@
           <select value={c.x} onchange={(e) => changerAbscisse(e.currentTarget.value)}>
             {#each noms as n}<option>{n}</option>{/each}
           </select>
+          <label class="grad">Graduations <select bind:value={gradX}>{#each GRADUATIONS as n, i}<option value={i}>{n}</option>{/each}</select></label>
           <button class="supprimer" onclick={supprimer} disabled={courbes.length <= 1}><span class="moins"></span>Supprimer</button>
         </fieldset>
         <fieldset>
@@ -129,6 +134,7 @@
           <select bind:value={c.y}>
             {#each noms.filter((n) => n !== c.x) as n}<option>{n}</option>{/each}
           </select>
+          <label class="grad">Graduations <select bind:value={gradY}>{#each GRADUATIONS as n, i}<option value={i}>{n}</option>{/each}</select></label>
         </fieldset>
         <fieldset>
           <legend>Options de représentation de {c.y}({c.x})</legend>
@@ -141,6 +147,7 @@
             <select bind:value={c.ligne} disabled={!(c.trace & TRACE_LIGNE)}>
               {#each LIGNES as n, i}<option value={i}>{n}</option>{/each}
             </select>
+            {#if c.ligne === 2}<label title="Ordre de la B-spline : plus il est grand, plus la courbe est lissée">Ordre <input type="number" min="3" max="7" bind:value={ordreLissage} /></label>{/if}
           </div>
           <div class="ligne">
             <label><input type="checkbox" checked={(c.trace & TRACE_POINT) !== 0} onchange={(e) => trace(TRACE_POINT, e.currentTarget.checked)} /> Point</label>
@@ -194,6 +201,7 @@
   .ligne label { min-width: 60px; }
   input[type='number'] { width: 46px; }
   .supprimer { margin-left: auto; }
+  .grad { font-size: 13px; }
   .moins { display: inline-block; width: 14px; height: 3px; background: #d00; vertical-align: middle; margin-right: 4px; }
   .meca { width: 100%; display: flex; gap: 12px; align-items: center; border-top: 1px solid #ddd; padding-top: 4px; font-size: 13px; }
   .onglet-meca { font-weight: bold; }

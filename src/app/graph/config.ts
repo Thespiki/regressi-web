@@ -31,7 +31,15 @@ export interface OptionsGraphe {
   dimPoint: number;
   /** Épaisseur des traits (PenWidthCourbe) */
   epaisseur: number;
+  /** Graduations (Tgraduation : 0 linéaire, 1 log., 2 inverse…) de l'axe X et de l'axe Y (GRADUATION) */
+  gradX: number;
+  gradY: number;
+  /** Ordre de la B-spline du type de ligne « Lissage » (OrdreLissage, 3 à 7) */
+  ordreLissage: number;
 }
+
+export const GRAD_LIN = 0;
+export const GRAD_LOG = 1;
 
 const section = (fenetres: Rw3Section[], nom: string) => fenetres.find((f) => f.name.startsWith(nom));
 
@@ -68,7 +76,9 @@ export function lireOptionsGraphe(fenetres: Rw3Section[], nom = 'GRAPHE VAR'): O
   let options = n(0, OG_GRILLE | OG_MEME_ZERO);
   // fichiers du pointage vidéo de la version web : option ORTHO à part
   if ((s?.subs.find((x) => x.name === 'ORTHO')?.lines[0] ?? '0').trim() === '1') options |= OG_ORTHONORME;
-  return { options, dimPoint: Math.max(1, n(4, 3)), epaisseur: Math.max(1, n(21, 1)) };
+  const grad = s?.subs.find((x) => x.name === 'GRADUATION')?.lines ?? [];
+  const g = (i: number) => (Number(grad[i]) === GRAD_LOG ? GRAD_LOG : GRAD_LIN);
+  return { options, dimPoint: Math.max(1, n(4, 3)), epaisseur: Math.max(1, n(21, 1)), gradX: g(0), gradY: g(1), ordreLissage: Math.min(7, Math.max(3, n(3, 3))) };
 }
 
 /** Écrit les courbes et les options dans la section GRAPHE VAR (créée si besoin) */
@@ -92,11 +102,18 @@ export function ecrireConfigGraphe(fenetres: Rw3Section[], courbes: ConfigCourbe
   poser('Y', courbes.map((c) => c.y));
   poser('TRACE', courbes.map((c) => String(c.trace)));
   poser('MONDE', courbes.map(() => '1'));
+  // GRADUATION : axe X, axe Y, axe Y à droite (on garde la troisième valeur)
+  const gr = [...(sec.subs.find((x) => x.name === 'GRADUATION')?.lines ?? [])];
+  while (gr.length < 3) gr.push('0');
+  gr[0] = String(opt.gradX);
+  gr[1] = String(opt.gradY);
+  poser('GRADUATION', gr);
   // OPTIONS : on ne change que les valeurs réglées ici, le reste est gardé
   const o = [...(sec.subs.find((x) => x.name === 'OPTIONS')?.lines ?? [])];
   const defauts = ['0', '2', '1', '3', '3', '0', '0', '0', '0', '-1', '0', '0', '5', '0', '1', '1', '1', '0', '0', '32', '32', '1'];
   while (o.length < 22) o.push(defauts[o.length] ?? '0');
   o[0] = String(opt.options & 0xff);
+  o[3] = String(Math.round(opt.ordreLissage));
   o[4] = String(Math.round(opt.dimPoint));
   o[21] = String(Math.round(opt.epaisseur));
   poser('OPTIONS', o);

@@ -25,6 +25,8 @@ export interface OptionsAjustement {
   /** Ajustement pondéré par les incertitudes (χ²) */
   chi2?: boolean;
   maxIterations?: number;
+  /** Système différentiel couplé : divergence jugée sur la somme pondérée des écarts */
+  systeme?: boolean;
 }
 
 export interface ResultatAjustement {
@@ -211,6 +213,17 @@ export function ajuster(
         diverge ||= d > J[m] * PREC_ZERO;
         stable &&= Math.abs(d) < Jprec[m] * PREC_REL || res.precision[m] < PREC_ABS_J;
       }
+    }
+    // Modèles à paramètres communs (systèmes différentiels couplés) : le pas fait baisser la somme
+    // pondérée, l'écart d'un des modèles peut augmenter un moment sans que ce soit une divergence.
+    if (M > 1 && opts.systeme) {
+      let somme = 0, delta = 0;
+      for (let m = 0; m < M; m++) {
+        const [v, prec] = chi2Actif ? [chi2[m], chi2Prec[m]] : [J[m] * coeffJ[m], Jprec[m] * coeffJ[m]];
+        somme += v;
+        delta += v - prec;
+      }
+      diverge = delta > somme * PREC_ZERO;
     }
   }
 

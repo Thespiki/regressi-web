@@ -18,14 +18,8 @@ const ACCEPT = '.rw3,.RW3,.txt,.csv,.dat,.tsv,.xml,.mp4,.m4v,.mov,.webm,.mkv,.av
 const estVideo = (nom: string) => /\.(mp4|m4v|mov|webm|mkv|avi|wmv|asf|flv|3gp|3g2|mpg|mpeg|ts|mts|m2ts|ogv|vob|divx|f4v|hevc)$/i.test(nom);
 const estImage = (nom: string) => /\.(png|jpe?g|bmp|gif|webp)$/i.test(nom);
 
-/** Texte d'un fichier : UTF-8, sinon Windows-1252 (fichiers des anciens logiciels) */
-export function decoderTexte(bytes: Uint8Array): string {
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-  } catch {
-    return new TextDecoder('windows-1252').decode(bytes);
-  }
-}
+export { decoderTexte } from '../core/io/texte';
+import { decoderTexte } from '../core/io/texte';
 
 const estTexte = (nom: string) => /\.(txt|csv|dat|tsv)$/i.test(nom);
 
@@ -40,6 +34,13 @@ async function ouvrirSelonType(f: File, transpose = false): Promise<boolean> {
     app.module = { genre: 'image', fichier: f };
     return false;
   }
+  // gros fichier : confirmation au-delà de 50 Mo, sablier pendant la lecture
+  if (f.size > 50e6 && !confirm(`${nom} fait ${Math.round(f.size / 1e6)} Mo : sa lecture et ses calculs risquent d'être très longs et de bloquer la page. Continuer ?`)) return false;
+  if (f.size > 300e3) return app.sablier(`Lecture de ${nom}…`, () => lireOctets(f, nom, transpose));
+  return lireOctets(f, nom, transpose);
+}
+
+async function lireOctets(f: File, nom: string, transpose: boolean): Promise<boolean> {
   const bytes = new Uint8Array(await f.arrayBuffer());
   if (/\.xml$/i.test(nom)) {
     try {

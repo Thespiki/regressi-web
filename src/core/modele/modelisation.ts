@@ -137,6 +137,12 @@ export class Modelisation {
     this.erreurs = [];
     const ok = this.analyserLignes(lignes, undefined, new Set());
     if (!ok) return false;
+    // système différentiel couplé : chaque solution dépend de tous les paramètres du système
+    const sys = this.modeles.length > 1 ? this.systeme(this.modeles[0]) : [];
+    if (sys.length > 1) {
+      const tous = [...new Set(sys.flatMap((m) => m.params))];
+      for (const m of sys) m.params = tous;
+    }
     this.deduireUnitesParametres();
     this.reperesInverses();
     this.reperesSinusoides();
@@ -146,6 +152,14 @@ export class Modelisation {
   private analyserLignes(lignes: string[], creer: ((nom: string) => SymbolRef) | undefined, ignorer: Set<string>): boolean {
     this.modeles = [];
     this.superposes = [];
+    // y' de chaque modèle différentiel, utilisables dans les autres équations du système
+    const derivees = new Map<string, number>();
+    lignes.forEach((brute, n) => {
+      const t = brute.trim();
+      if (isLigneComment(brute) || t.includes(':=')) return;
+      const m = /^([^(=:'"[]+)(['"]+)/.exec(t);
+      if (m && t.indexOf('=') > m[0].length - 1) derivees.set(normaliserNom(m[1].trim() + "'"), ID_DERIVEE + 2 * n);
+    });
     lignes.forEach((brute, n) => {
       if (this.erreurs.length) return;
       if (isLigneComment(brute) || brute.trim() === '') return;
@@ -222,6 +236,9 @@ export class Modelisation {
         compiled = compile(expr, {
           resolve: (s) => {
             if (ordre > 0 && normaliserNom(s) === yG.nom + "'") return { nom: s, genre: 'variable', id: idYp };
+            // système couplé : y' d'un autre modèle différentiel (x''=-k*sqrt(x'^2+y'^2)*x')
+            const autre = ordre > 0 ? derivees.get(normaliserNom(s)) : undefined;
+            if (autre !== undefined) return { nom: s, genre: 'variable', id: autre };
             const g = this.ws.byName(s);
             if (!g) return undefined;
             if (creer && g.kind === 'parametre') return undefined; // recréé dans l'ordre d'apparition
@@ -479,7 +496,7 @@ export class Modelisation {
   }
 
   /** Dernière solution calculée par modèle différentiel (même page, mêmes paramètres et mêmes données) */
-  private cacheDiff = new Map<ModeleCompile, { page: PageData; cle: string; bornes: string; y: Float64Array }>();
+  private cacheDiff = new Map<ModeleCompile, { page: PageData; cle: string; bornes: string; y: Float64Array[] }>();
 
   /**
    * Solution d'une équation différentielle entre les bornes du modèle (NaN ailleurs).
@@ -487,58 +504,79 @@ export class Modelisation {
    * un pas par intervalle à l'ordre 1, jusqu'à 10 sous-pas à l'ordre 2 (NmesMax / nombre d'intervalles) ; les autres variables
    * de l'équation prennent la valeur du point de mesure le plus proche (SetTemps).
    */
+  /**
+   * Modèles résolus ensemble (IsModeleSysteme) : plusieurs équations différentielles du même ordre,
+   * sur des grandeurs différentes, sans autre modèle (x''=f(x',y') ; y''=g(x',y')).
+   */
+  private systeme(m: ModeleCompile): ModeleCompile[] {
+    if (m.ordre === 0 || !this.modeles.includes(m)) return [m];
+    const diff = this.modeles.filter((x) => x.ordre > 0);
+    if (diff.length < 2 || diff.length !== this.modeles.length || diff.some((x) => x.ordre !== m.ordre)) return [m];
+    if (new Set(diff.map((x) => x.y.id)).size !== diff.length) return [m];
+    return diff;
+  }
+
   solutionDiff(m: ModeleCompile, p: number, params?: ArrayLike<number>): Float64Array {
+    const sys = this.systeme(m);
+    const k = sys.indexOf(m);
     const ps = this.parametres;
-    const vals = Array.from(ps, (g, k) => (params ? params[k] : this.valeurParam(p, g)));
-    const mi = this.modeles.indexOf(m);
+    const vals = Array.from(ps, (g, j) => (params ? params[j] : this.valeurParam(p, g)));
+    const mi = this.modeles.indexOf(sys[0]);
     const n = this.doc.pages[p].nmes;
     const [d, f] = mi >= 0 ? this.bornes(p, mi) : [0, n - 1];
     const page = this.ws.pages[p];
     const cle = vals.join(',');
     const bornes = d + ':' + f;
-    const c = this.cacheDiff.get(m);
-    if (c && c.page === page && c.cle === cle && c.bornes === bornes) return c.y;
-    const out = new Float64Array(n).fill(NaN);
-    this.cacheDiff.set(m, { page, cle, bornes, y: out });
+    const c = this.cacheDiff.get(sys[0]);
+    if (c && c.page === page && c.cle === cle && c.bornes === bornes && c.y.length === sys.length) return c.y[k];
+    const outs = sys.map(() => new Float64Array(n).fill(NaN));
+    this.cacheDiff.set(sys[0], { page, cle, bornes, y: outs });
     const T = this.ws.colonne(p, m.x);
-    const Y = this.ws.colonne(p, m.y);
-    if (!T || !Y || f <= d) return out;
+    const Ys = sys.map((x) => this.ws.colonne(p, x.y));
+    if (!T || Ys.some((y) => !y) || f <= d) return outs[k];
     const s = new Map<number, number>();
-    ps.forEach((g, k) => s.set(g.id, vals[k]));
+    ps.forEach((g, j) => s.set(g.id, vals[j]));
     const valeurDe = (g: GrandeurRT | undefined, defaut: number) => {
       if (!g) return defaut;
       if (g.kind === 'parametre') return s.get(g.id) ?? NaN;
       return g.kind === 'variable' ? (this.ws.colonne(p, g)?.[d] ?? NaN) : this.ws.valeur(p, g);
     };
-    const y0 = valeurDe(m.y0, Y[d]);
-    const yp0 = m.ordre === 2 ? valeurDe(m.yp0, NaN) : 0;
+    const ordre = m.ordre;
+    let y = sys.map((x, j) => valeurDe(x.y0, Ys[j]![d]));
+    let yp = sys.map((x) => (ordre === 2 ? valeurDe(x.yp0, NaN) : NaN));
     // SetTemps : ligne de mesure la plus proche de t (abscisses supposées régulières)
     const t0 = T[0], tN = T[n - 1];
     const ligne = (t: number) => {
-      let k = Math.round(((n - 1) * (t - t0)) / (tN - t0));
-      if (!(k >= 0)) k = 0;
-      else if (k >= n) k = n - 1;
-      return k;
+      let i = Math.round(((n - 1) * (t - t0)) / (tN - t0));
+      if (!(i >= 0)) i = 0;
+      else if (i >= n) i = n - 1;
+      return i;
     };
-    const f_ = (t: number, y: number, yp: number) => {
+    const F = (t: number, yy: number[], yyp: number[]) => {
       s.set(m.x.id, t);
-      s.set(m.y.id, y);
-      s.set(m.idYp!, yp);
-      return this.ws.evaluerAvec(m.ast, p, ligne(t), s);
+      sys.forEach((x, j) => {
+        s.set(x.y.id, yy[j]);
+        s.set(x.idYp!, yyp[j]);
+      });
+      const l = ligne(t);
+      return sys.map((x) => this.ws.evaluerAvec(x.ast, p, l, s));
     };
-    if (m.ordre === 1) {
-      out[d] = y0;
+    const plus = (a: number[], h: number, b: number[]) => a.map((v, j) => v + h * b[j]);
+    const rk = (a: number[], b1: number[], b2: number[], b3: number[], b4: number[], h2: number) =>
+      a.map((v, j) => v + (h2 * (b1[j] + 2 * b2[j] + 2 * b3[j] + b4[j])) / 3);
+    sys.forEach((_, j) => (outs[j][d] = y[j]));
+    if (ordre === 1) {
       for (let i = d; i < f; i++) {
         const t = T[i];
         const h2 = (T[i + 1] - t) / 2;
-        const yi = out[i];
-        const k1 = f_(t, yi, NaN);
-        const k2 = f_(t + h2, yi + h2 * k1, NaN);
-        const k3 = f_(t + h2, yi + h2 * k2, NaN);
-        const k4 = f_(t + 2 * h2, yi + 2 * h2 * k3, NaN);
-        out[i + 1] = yi + (h2 * (k1 + 2 * k2 + 2 * k3 + k4)) / 3;
+        const k1 = F(t, y, yp);
+        const k2 = F(t + h2, plus(y, h2, k1), yp);
+        const k3 = F(t + h2, plus(y, h2, k2), yp);
+        const k4 = F(t + 2 * h2, plus(y, 2 * h2, k3), yp);
+        y = rk(y, k1, k2, k3, k4, h2);
+        sys.forEach((_, j) => (outs[j][i + 1] = y[j]));
       }
-      return out;
+      return outs[k];
     }
     // ordre 2 : sous-pas (GetNbre avec NmesMax, taille des tableaux : 2048 au moins, puissance de 2)
     const nbre = f - d;
@@ -551,24 +589,22 @@ export class Modelisation {
       for (let j = 0; j < pas; j++) X[j + (i - d) * pas] = T[i] + j * h;
     }
     X[total] = T[f];
-    let y = y0, yp = yp0;
-    out[d] = y;
     for (let i = 0; i < total; i++) {
       const t = X[i];
       const h2 = (X[i + 1] - t) / 2;
       // Calc : (valeur, dérivée) à chaque étape
-      const a1 = f_(t, y, yp);
-      const y2 = y + h2 * yp, yp2 = yp + h2 * a1;
-      const a2 = f_(t + h2, y2, yp2);
-      const y3 = y + h2 * yp2, yp3 = yp + h2 * a2;
-      const a3 = f_(t + h2, y3, yp3);
-      const y4 = y + 2 * h2 * yp3, yp4 = yp + 2 * h2 * a3;
-      const a4 = f_(t + 2 * h2, y4, yp4);
-      y += (h2 * (yp + 2 * yp2 + 2 * yp3 + yp4)) / 3;
-      yp += (h2 * (a1 + 2 * a2 + 2 * a3 + a4)) / 3;
-      if ((i + 1) % pas === 0) out[d + (i + 1) / pas] = y;
+      const a1 = F(t, y, yp);
+      const y2 = plus(y, h2, yp), yp2 = plus(yp, h2, a1);
+      const a2 = F(t + h2, y2, yp2);
+      const y3 = plus(y, h2, yp2), yp3 = plus(yp, h2, a2);
+      const a3 = F(t + h2, y3, yp3);
+      const y4 = plus(y, 2 * h2, yp3), yp4 = plus(yp, 2 * h2, a3);
+      const a4 = F(t + 2 * h2, y4, yp4);
+      y = rk(y, yp, yp2, yp3, yp4, h2);
+      yp = rk(yp, a1, a2, a3, a4, h2);
+      if ((i + 1) % pas === 0) sys.forEach((_, j) => (outs[j][d + (i + 1) / pas] = y[j]));
     }
-    return out;
+    return outs[k];
   }
 
   /** Lance la modélisation de la page p (ajuste = bouton « Ajuster »). */
@@ -622,7 +658,8 @@ export class Modelisation {
           },
         };
       });
-      const r = ajuster(nums, params, inverse, ajuste, this.options);
+      const systeme = groupe.length > 1 && this.systeme(this.modeles[groupe[0]]).length > 1;
+      const r = ajuster(nums, params, inverse, ajuste, { ...this.options, systeme });
       dernier = r;
       params.set(r.params);
       groupe.forEach((mi, j) => {

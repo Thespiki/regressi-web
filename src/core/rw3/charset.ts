@@ -97,19 +97,36 @@ export function decodeRw3(bytes: Uint8Array): { text: string; encoding: Rw3Encod
 }
 
 export function encodeRw3(text: string): Uint8Array {
-  const out: number[] = [];
-  for (const ch of text) {
+  // un seul passage, ASCII recopié directement (les valeurs numériques font l'essentiel des gros fichiers)
+  let out = new Uint8Array(text.length + 64);
+  let n = 0;
+  const ecrire = (b: number) => {
+    if (n >= out.length) {
+      const plus = new Uint8Array(out.length * 2);
+      plus.set(out);
+      out = plus;
+    }
+    out[n++] = b;
+  };
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c < 128) {
+      ecrire(c);
+      continue;
+    }
+    // caractère hors du plan de base (paire de substitution)
+    const ch = c >= 0xd800 && c < 0xdc00 && i + 1 < text.length ? text.slice(i, ++i + 1) : text[i];
     const b = ENCODE.get(ch);
     if (b !== undefined) {
-      out.push(b);
+      ecrire(b);
       continue;
     }
     const fb = FALLBACK[ch];
     if (fb !== undefined) {
-      for (const c of fb) out.push(c.charCodeAt(0));
+      for (const x of fb) ecrire(x.charCodeAt(0));
       continue;
     }
-    out.push('?'.charCodeAt(0));
+    ecrire('?'.charCodeAt(0));
   }
-  return Uint8Array.from(out);
+  return out.slice(0, n);
 }

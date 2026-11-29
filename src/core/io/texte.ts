@@ -21,12 +21,11 @@ export function lireValeur(s: string, virguleDecimale: boolean): number {
   return Number(t);
 }
 
-const estNombre = (s: string, virgule: boolean) => Number.isFinite(lireValeur(s, virgule));
 
 /** Nom de grandeur valide pour Regressi (lettre puis lettres, chiffres, _) */
 export function nomValide(brut: string, k: number, pris: Set<string>): string {
   let s = brut.trim().replace(/^"(.*)"$/, '$1').trim();
-  s = s.replace(/[\s.-]+/g, '_');
+  s = s.replace(/[\s.-]+/g, '_').replace(/_+$/, '');
   s = [...s].filter((c) => isCaracGrandeur(c) || c === '_' || c === "'").join('');
   if (!s || !isLettre(s[0])) s = s ? 'X' + s : 'X' + (k + 1);
   let n = s, i = 2;
@@ -39,50 +38,152 @@ export function nomValide(brut: string, k: number, pris: Set<string>): string {
 function separerUnite(s: string): [string, string] {
   const t = s.trim().replace(/^"(.*)"$/, '$1').trim();
   let m = /^(.*?)\s*[([]\s*([^)\]]*)\s*[)\]]$/.exec(t);
-  if (m && m[1]) return [m[1], m[2]];
+  // « Vr= c.z (km/s) » : le nom est avant le signe égal
+  if (m && m[1]) return [m[1].split('=')[0], m[2]];
+  if (t.includes('=')) return [t.split('=')[0], ''];
   m = /^([^/]+)\/\s*(.+)$/.exec(t);
   if (m) return [m[1].trim(), m[2].trim()];
   return [t, ''];
 }
 
+/** Texte d'un fichier : UTF-16 (BOM ou un octet nul sur deux), UTF-8, sinon Windows-1252 */
+export function decoderTexte(bytes: Uint8Array): string {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes.subarray(2));
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes.subarray(2));
+  const n = Math.min(bytes.length, 400) & ~1;
+  let pairs = 0, impairs = 0;
+  for (let i = 0; i < n; i += 2) {
+    if (bytes[i] === 0) pairs++;
+    if (bytes[i + 1] === 0) impairs++;
+  }
+  if (n >= 4 && impairs > n / 4 && pairs === 0) return new TextDecoder('utf-16le').decode(bytes);
+  if (n >= 4 && pairs > n / 4 && impairs === 0) return new TextDecoder('utf-16be').decode(bytes);
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder('windows-1252').decode(bytes);
+  }
+}
+
+/** Découpe une ligne en respectant les guillemets (« "17,35" » reste une seule cellule) */
+function decouper(l: string, sep: string): string[] {
+  const res: string[] = [];
+  let cell = '', guillemets = false;
+  for (let i = 0; i < l.length; i++) {
+    const c = l[i];
+    if (guillemets) {
+      if (c !== '"') cell += c;
+      else if (l[i + 1] === '"') { cell += '"'; i++; }
+      else guillemets = false;
+    } else if (c === '"' && cell.trim() === '') { cell = ''; guillemets = true; }
+    else if (c === sep) { res.push(cell); cell = ''; }
+    else cell += c;
+  }
+  res.push(cell);
+  return res;
+}
+
+const RE_DATE = /^(\d{1,4})[-/.](\d{1,2})[-/.](\d{1,4})(?:[ T]+(\d{1,2}):(\d{2})(?::(\d{2}(?:[.,]\d+)?))?)?$/;
+const RE_HEURE = /^(\d{1,2}):(\d{2})(?::(\d{2}(?:[.,]\d+)?))?$/;
+
+/** Date et/ou heure (« 12-01-2016 15:49:00 », « 2016-01-12 », « 15:49:00 ») en secondes, sinon NaN */
+export function lireDateHeure(s: string): number {
+  const t = s.trim().replace(/^"(.*)"$/, '$1').trim();
+  const sec = (x: string | undefined) => Number((x ?? '0').replace(',', '.'));
+  let m = RE_HEURE.exec(t);
+  if (m) return Number(m[1]) * 3600 + Number(m[2]) * 60 + sec(m[3]);
+  m = RE_DATE.exec(t);
+  if (!m) return NaN;
+  // jour/mois/année (usage français) ou année-mois-jour
+  const [a, mo, j] = m[1].length === 4 ? [m[1], m[2], m[3]] : [m[3], m[2], m[1]];
+  let an = Number(a);
+  if (a.length <= 2) an += an < 70 ? 2000 : 1900;
+  if (Number(mo) < 1 || Number(mo) > 12 || Number(j) < 1 || Number(j) > 31) return NaN;
+  return Date.UTC(an, Number(mo) - 1, Number(j), Number(m[4] ?? 0), Number(m[5] ?? 0)) / 1000 + sec(m[6]);
+}
+
 /**
- * Lit un tableau : séparateur tabulation, point-virgule, virgule ou espaces ; en-tête facultatif
+ * Lit un tableau : séparateur tabulation, point-virgule, virgule (cellules entre guillemets
+ * permises) ou espaces ; en-tête facultatif. Les valeurs sont le plus grand bloc de lignes
+ * numériques : description de l'appareil avant, remarques après, sont ignorées. Une colonne de
+ * dates / heures devient une durée en secondes depuis la première ligne. En-tête facultatif
  * (noms, puis unités éventuelles) ; les lignes de valeurs commencent à la première ligne numérique.
  */
 export function lireTableau(texte: string, transpose = false): Tableau {
-  let lignes = texte.replace(/^﻿/, '').split(/\r\n|\r|\n/);
+  const lignes = texte.replace(/^﻿/, '').split(/\r\n|\r|\n/);
   while (lignes.length && lignes[lignes.length - 1].trim() === '') lignes.pop();
-  const brut = lignes.join('\n');
-  let sep: string | RegExp;
-  if (brut.includes('\t')) sep = '\t';
-  else if (brut.includes(';')) sep = ';';
-  else if (brut.includes(',')) {
-    // « 0,04 0,125 » : virgules décimales et espaces entre colonnes
-    const ligneNum = lignes.find((l) => /^\s*[+-]?[\d.,]/.test(l)) ?? '';
-    const mots = ligneNum.trim().split(/\s+/);
-    sep = mots.length > 1 && mots.every((m) => estNombre(m, true)) ? /\s+/ : ',';
-  } else sep = /\s+/;
-  const virgule = sep !== ',';
-  let cellules = lignes.map((l) => (sep instanceof RegExp ? l.trim().split(sep) : l.split(sep)));
-  if (transpose) {
-    const n = Math.max(...cellules.map((c) => c.length));
-    cellules = Array.from({ length: n }, (_, j) => cellules.map((c) => c[j] ?? ''));
-  }
-  const numerique = (c: string[]) => c.some((x) => x.trim() !== '') && c.every((x) => x.trim() === '' || estNombre(x, virgule));
-  let d = cellules.findIndex(numerique);
-  if (d < 0) return { noms: [], unites: [], colonnes: [] };
-  let nCol = 0;
-  for (let i = d; i < cellules.length && numerique(cellules[i]); i++) {
-    const c = cellules[i];
+  const virgule = true; // les cellules sont découpées : une virgule restante est décimale
+  const vide = (x: string) => x.trim() === '' || x.trim() === '""';
+  const valeur = (x: string) => {
+    const v = lireValeur(x, virgule);
+    return Number.isFinite(v) ? v : lireDateHeure(x);
+  };
+  const numerique = (c: string[]) => c.some((x) => !vide(x)) && c.every((x) => vide(x) || Number.isFinite(valeur(x)));
+  const largeur = (c: string[]) => {
     let k = c.length;
-    while (k > 0 && c[k - 1].trim() === '') k--;
-    nCol = Math.max(nCol, k);
+    while (k > 0 && vide(c[k - 1])) k--;
+    return k;
+  };
+  const decouperTout = (sep: string | RegExp, max = lignes.length) => {
+    let c = lignes.slice(0, max).map((l) => (sep instanceof RegExp ? l.trim().split(sep) : decouper(l, sep)));
+    // « 0,04 0,125 » coupé aux virgules : « 04 0 » n'est pas un nombre (espaces entre colonnes)
+    if (sep === ',') c = c.map((x) => x.map((y) => (/\d\s+\d/.test(y.trim()) && !Number.isFinite(lireDateHeure(y)) ? '?' + y : y)));
+    if (transpose) {
+      const n = Math.max(...c.map((x) => x.length));
+      c = Array.from({ length: n }, (_, j) => c.map((x) => x[j] ?? ''));
+    }
+    return c;
+  };
+  // Séparateur : celui qui donne le plus grand bloc de valeurs (lignes × colonnes) ;
+  // les lignes de description de l'appareil, avant, ne comptent pas.
+  // Choisi sur les 3000 premières lignes (gros fichiers d'acquisition).
+  const echantillon = transpose ? lignes.length : Math.min(lignes.length, 3000);
+  let meilleur = { score: 0, sep: '\t' as string | RegExp, debut: -1 };
+  for (const sep of ['\t', ';', ',', /\s+/]) {
+    if (typeof sep === 'string' && !lignes.slice(0, echantillon).some((l) => l.includes(sep))) continue;
+    const cellules = decouperTout(sep, echantillon);
+    for (let i = 0; i < cellules.length; ) {
+      if (!numerique(cellules[i])) { i++; continue; }
+      let j = i, n = 0;
+      while (j < cellules.length && numerique(cellules[j])) n = Math.max(n, largeur(cellules[j++]));
+      if ((j - i) * n > meilleur.score) meilleur = { score: (j - i) * n, sep, debut: i };
+      i = j;
+    }
   }
-  // En-tête : dernières lignes non numériques avant les valeurs
-  const entete = cellules.slice(0, d).filter((c) => c.some((x) => x.trim() !== ''));
+  const d = meilleur.debut;
+  if (d < 0) return { noms: [], unites: [], colonnes: [] };
+  const cellules = decouperTout(meilleur.sep);
+  // Lignes de valeurs, lues une seule fois : jusqu'à la première ligne vide, lignes non numériques sautées
+  const dates = new Set<number>();
+  const rangs: number[][] = [];
+  let nCol = 0, enTete = true;
+  for (let i = d; i < cellules.length; i++) {
+    const c = cellules[i];
+    if (c.every(vide)) break; // ligne vide : fin des valeurs (constantes ensuite)
+    const v: number[] = [];
+    let ok = true;
+    for (let j = 0; j < c.length && ok; j++) {
+      const x = c[j];
+      if (vide(x)) { v.push(NaN); continue; }
+      let z = lireValeur(x, virgule);
+      if (!Number.isFinite(z)) {
+        z = lireDateHeure(x);
+        if (Number.isFinite(z)) dates.add(j);
+        else ok = false;
+      }
+      v.push(z);
+    }
+    if (!ok) { enTete = false; continue; }
+    if (enTete) nCol = Math.max(nCol, largeur(c));
+    rangs.push(v);
+  }
+  // En-tête : lignes non vides juste avant les valeurs (après la dernière ligne vide)
+  let e = d;
+  while (e > 0 && cellules[e - 1].some((x) => !vide(x))) e--;
+  const entete = cellules.slice(e, d);
   let noms: string[] = [];
   let unites: string[] = [];
-  if (entete.length >= 2 && entete[entete.length - 2].filter((x) => x.trim()).length >= Math.min(2, nCol)) {
+  if (entete.length >= 2 && entete[entete.length - 2].filter((x) => !vide(x)).length >= Math.min(2, nCol)) {
     noms = entete[entete.length - 2];
     unites = entete[entete.length - 1];
     // une seule ligne de noms si la dernière ressemble à des noms avec unités intégrées
@@ -99,13 +200,12 @@ export function lireTableau(texte: string, transpose = false): Tableau {
     res.unites.push((unites[j] ?? '').trim().replace(/^"(.*)"$/, '$1') || u);
     res.colonnes.push([]);
   }
-  for (let i = d; i < cellules.length; i++) {
-    const c = cellules[i];
-    if (!numerique(c)) {
-      if (c.every((x) => x.trim() === '')) break; // ligne vide : fin des valeurs (constantes ensuite)
-      continue;
-    }
-    for (let j = 0; j < nCol; j++) res.colonnes[j].push(lireValeur(c[j] ?? '', virgule));
+  for (const v of rangs) for (let j = 0; j < nCol; j++) res.colonnes[j].push(v[j] ?? NaN);
+  // dates / heures : durée en secondes depuis la première ligne
+  for (const j of dates) {
+    const t0 = res.colonnes[j].find((v) => Number.isFinite(v)) ?? 0;
+    res.colonnes[j] = res.colonnes[j].map((v) => v - t0);
+    res.unites[j] = 's';
   }
   return res;
 }

@@ -28,6 +28,8 @@ class AppState {
   onglet = $state<OngletGrandeurs>('tableau');
   modifie = $state(false);
   message = $state<{ texte: string; type: 'info' | 'erreur' } | null>(null);
+  /** Sablier : message affiché pendant un calcul long (gros fichier, ajustement) */
+  occupe = $state<string | null>(null);
   memoTexte = $state('');
   /** Modélisation (fenêtre Graphe) */
   modele = $state.raw<Modelisation | null>(null);
@@ -183,6 +185,17 @@ class AppState {
     this.version++;
   }
 
+  /** Affiche le sablier, laisse le navigateur le dessiner, puis lance le calcul. */
+  async sablier<T>(message: string, f: () => T | Promise<T>): Promise<T> {
+    this.occupe = message;
+    await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+    try {
+      return await f();
+    } finally {
+      this.occupe = null;
+    }
+  }
+
   /** Ajuster (true) ou simple tracé avec les valeurs actuelles des paramètres (false). */
   lancerModele(ajuste: boolean) {
     const m = this.modele;
@@ -191,6 +204,17 @@ class AppState {
       this.compilerModele();
       if (!m.definie) return;
     }
+    // ajustement long (beaucoup de points, équations différentielles) : sablier
+    const n = this.doc?.pages[this.page]?.nmes ?? 0;
+    const lourd = ajuste && !this.occupe && (n * m.modeles.length > 3000 || (m.modeles.some((x) => x.ordre > 0) && n > 30));
+    if (lourd) {
+      void this.sablier('Ajustement en cours…', () => this.lancerModeleMaintenant(m, ajuste));
+      return;
+    }
+    this.lancerModeleMaintenant(m, ajuste);
+  }
+
+  private lancerModeleMaintenant(m: Modelisation, ajuste: boolean) {
     this.calculModele = m.lancer(this.page, ajuste);
     if (ajuste) this.modifie = true;
     this.version++;
@@ -395,6 +419,9 @@ class AppState {
   /** Sauvegarde automatique du document ouvert (SauveEtatCourant), reprise au rechargement */
   sauvegardeAuto() {
     if (!this.doc || !prefs.p.sauvegardeAuto) return;
+    // au-delà de la place du navigateur (≈ 5 Mo) : inutile de fabriquer le fichier toutes les minutes
+    const taille = this.doc.pages.reduce((s, p) => s + p.nmes * p.valeurs.length * 24, 0);
+    if (taille > 3.5e6) return;
     try {
       sauvegarder(this.nomFichier || 'sans nom.rw3', this.octetsAEnregistrer(), this.modifie);
     } catch {

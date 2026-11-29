@@ -31,6 +31,8 @@ export type Node =
   | { k: 'num'; v: number }
   | { k: 'sym'; s: SymbolRef }
   | { k: 'ligne' } // iLigne / i entre crochets
+  | { k: 'npoints' } // Npoints : nombre de points de la page
+  | { k: 'delta'; s: SymbolRef } // Δt : pas de la variable
   | { k: 'op'; op: string; l: Node; r: Node }
   | { k: 'fn'; name: string; a: Node; cplx?: boolean }
   | { k: 'j' } // racine de -1 (complexes)
@@ -328,6 +330,20 @@ export function compile(expression: string, ctx: CompileContext): Compiled {
   const chercheGrandeur = (): Node => {
     const nom = ident;
     const pos = identPos;
+    if (nom === 'Npoints' && !ctx.resolve(nom)) {
+      identSuivant();
+      return { k: 'npoints' };
+    }
+    // Δt : pas de la variable t (simulation, méthode d'Euler)
+    if (nom.length > 1 && nom[0] === 'Δ' && !ctx.resolve(nom)) {
+      const b = ctx.resolve(nom.slice(1));
+      if (b && b.genre === 'variable') {
+        identSuivant();
+        depend.add(b.id);
+        return { k: 'delta', s: b };
+      }
+    }
+    const avait = (x: SymbolRef) => depend.has(x.id);
     if (nom === 'iLigne' || (nom === 'i' && (dansCrochets > 0 || ctx.indiceLibre) && !ctx.resolve('i'))) {
       identSuivant();
       return { k: 'ligne' };
@@ -337,6 +353,7 @@ export function compile(expression: string, ctx: CompileContext): Compiled {
     if (!s && dansFiltre > 0 && nom === SYMBOLE_FREQUENCE.nom) s = SYMBOLE_FREQUENCE;
     if (!s && ctx.creerParametre && !nom.includes("'")) s = ctx.creerParametre(nom);
     if (!s) throw new CompileError(ER.varInconnue + nom, pos, nom.length);
+    const dejaDependant = avait(s);
     depend.add(s.id);
     identSuivant();
     if (ident === '[') {
@@ -345,6 +362,13 @@ export function compile(expression: string, ctx: CompileContext): Compiled {
       const e1 = analyseExpression();
       dansCrochets--;
       if (isSuite(']')) {
+        // vu[0] : la valeur initiale définie par « vu[0]=… » (méthode d'Euler)
+        const init = e1.k === 'num' && e1.v === 0 ? ctx.resolve(nom + '[0]') : undefined;
+        if (init) {
+          if (!dejaDependant) depend.delete(s.id);
+          depend.add(init.id);
+          return { k: 'sym', s: init };
+        }
         if (s.genre === 'variable') {
           if (e1.k === 'num') return { k: 'idx', s, ligne: null, page: null, num: Math.round(e1.v) };
           return { k: 'idx', s, ligne: e1, page: null, num: 0 };
@@ -869,6 +893,7 @@ export function genreDe(n: Node): Genre {
   switch (n.k) {
     case 'num': case 'j': return 'constanteGlb';
     case 'ligne': return 'variable';
+    case 'npoints': case 'delta': return 'constante';
     case 'sym': return n.s.genre === 'parametre' ? 'constante' : n.s.genre;
     case 'incert': return n.s.genre === 'parametre' ? 'constante' : n.s.genre;
     case 'op': return max(genreDe(n.l), genreDe(n.r));

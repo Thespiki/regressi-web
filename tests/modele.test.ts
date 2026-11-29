@@ -120,3 +120,41 @@ describe('modélisation par équation différentielle', () => {
     expect(yp0).toBeCloseTo(-2 * Math.sin(0.3), 2);
   });
 });
+
+describe('modèle différentiel couplé (chute du bouchon, J.-M. Millet)', () => {
+  it("x''=-k·√(x'²+y'²)·x' ; y''=-k·√(x'²+y'²)·y'-g : résolu en système, paramètres retrouvés", () => {
+    const vrai = { k: 0.075, g: 9.87, vx: 12.4, vy: 9.3 };
+    // trajectoire de référence : Runge-Kutta à pas fin
+    const n = 69, dt = 1 / 30, sous = 200;
+    const T: number[] = [], X: number[] = [], Y: number[] = [];
+    let s = [1.1, 6.2, vrai.vx, vrai.vy];
+    const f = (u: number[]) => {
+      const v = Math.hypot(u[2], u[3]);
+      return [u[2], u[3], -vrai.k * v * u[2], -vrai.k * v * u[3] - vrai.g];
+    };
+    for (let i = 0; i < n; i++) {
+      T.push(8 + i * dt); X.push(s[0]); Y.push(s[1]);
+      for (let j = 0; j < sous; j++) {
+        const h = dt / sous;
+        const k1 = f(s), k2 = f(s.map((v, q) => v + (h / 2) * k1[q])), k3 = f(s.map((v, q) => v + (h / 2) * k2[q])), k4 = f(s.map((v, q) => v + h * k3[q]));
+        s = s.map((v, q) => v + (h / 6) * (k1[q] + 2 * k2[q] + 2 * k3[q] + k4[q]));
+      }
+    }
+    const doc = newDoc();
+    doc.variables = ['t', 'x', 'y'].map((nom) => newGrandeur(nom));
+    const p = newPage(3, n);
+    [T, X, Y].forEach((c, j) => p.valeurs[j].set(c));
+    doc.pages = [p];
+    const ws = new Workspace(doc);
+    const m = new Modelisation(ws);
+    expect(m.compiler(["x''=-k*sqrt(x'^2+y'^2)*x'", "y''=-k*sqrt(x'^2+y'^2)*y'-g"])).toBe(true);
+    const depart: Record<string, number> = { k: 0.06, g: 9.5, "x'0": 12, "y'0": 8.6 };
+    for (const g of m.parametres) m.setValeurParam(0, g, depart[g.nom]);
+    const r = m.lancer(0, true);
+    expect(r.erreur).toBeUndefined();
+    const val = (nom: string) => m.valeurParam(0, m.parametres.find((g) => g.nom === nom)!);
+    expect(val('g')).toBeCloseTo(vrai.g, 3);
+    expect(val('k')).toBeCloseTo(vrai.k, 4);
+    expect(val("x'0")).toBeCloseTo(vrai.vx, 2);
+  });
+});

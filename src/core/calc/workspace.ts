@@ -109,10 +109,16 @@ export class Workspace {
     this.boucleI = null;
     let id = 0;
     const expCols = new Map(variablesExp(doc).map((v, i) => [v, i]));
+    // Regressi lit le genre 20 (Euler, z[i]=…) comme texte (« décalage intempestif de g_texte ») :
+    // une variable « texte » définie dans le mémo est en fait calculée
+    const definisMemo = new Set(
+      doc.memoGrandeurs.filter((l) => !isLigneComment(l) && l.includes('=')).map((l) => normaliserNom(l.slice(0, l.indexOf('=')).trim()).replace(/\s*\[\s*i\s*\]$/, '')),
+    );
     doc.variables.forEach((v, i) => {
+      const nom = normaliserNom(v.nom);
       this.grandeurs.push({
-        id: id++, nom: normaliserNom(v.nom), unite: v.unite, kind: 'variable',
-        calculee: v.genreC !== GenreCalcul.experimentale && v.genreC !== GenreCalcul.texte,
+        id: id++, nom, unite: v.unite, kind: 'variable',
+        calculee: v.genreC !== GenreCalcul.experimentale && (v.genreC !== GenreCalcul.texte || definisMemo.has(nom)),
         expression: '', compiled: null, indexDoc: i, colExp: expCols.get(v) ?? -1, ligneMemo: -1,
       });
     });
@@ -234,6 +240,18 @@ export class Workspace {
         lignesEuler.set(n, g);
       }
     }
+    // Méthode d'Euler : « vz[i]=vz[i-1]+az[i-1]*Δt » peut utiliser az défini plus bas (az=…)
+    for (const n of lignesEuler.keys()) {
+      const expr = lignes[n].slice(lignes[n].indexOf('=') + 1);
+      for (const m of expr.matchAll(/([\p{L}][\p{L}\p{N}_']*)\s*\[/gu)) {
+        const k = lignes.findIndex((l, j) => j > n && !isLigneComment(l) && normaliserNom(l.slice(0, l.indexOf('=')).trim()) === m[1]);
+        if (k < 0 || !nomCorrect(m[1])) continue;
+        const ex = this.byName(m[1]);
+        if (ex && (!ex.calculee || ex.kind !== 'variable')) continue;
+        const g = ex ?? declarer(m[1], k);
+        if (g) predeclarees.add(g.id);
+      }
+    }
     let bouclesOuvertes = 0;
     let indiceLibre = false;
     const compilerDans = (g: GrandeurRT, expr: string) =>
@@ -318,7 +336,10 @@ export class Workspace {
       }
       const le = lignesEuler.get(n);
       if (le) nom = le.nom;
-      if (!nomCorrect(nom)) {
+      // valeurs initiales : x'0 (équation différentielle), z[0] (méthode d'Euler)
+      const init = /^(.+?)(?:'{1,2}0|\s*\[\s*0\s*\])$/.exec(nom);
+      if (init && nomCorrect(init[1])) nom = nom.replace(/\s+/g, '');
+      else if (!nomCorrect(nom)) {
         this.erreurs.push({ ligne: n, message: `Nom de grandeur incorrect : ${nom}`, pos: 0, len: nom.length });
         continue;
       }
@@ -710,6 +731,12 @@ export class Workspace {
         return n.v;
       case 'ligne':
         return i;
+      case 'delta': {
+        const c = this.pages[p]?.vars.get(n.s.id);
+        return c && c.length > 1 ? c[1] - c[0] : NaN;
+      }
+      case 'npoints':
+        return this.pages[p]?.nmes ?? NaN;
       case 'sym':
         return this.symVal(n.s.id, p, i);
       case 'op': {

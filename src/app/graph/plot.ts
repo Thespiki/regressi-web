@@ -23,6 +23,8 @@ export interface Courbe {
   taille?: number;
   /** Épaisseur des lignes */
   epaisseur?: number;
+  /** Ligne « Lissage » : B-spline tracée à la place des segments */
+  lisse?: { x: Float64Array; y: Float64Array };
 }
 
 export interface Axes {
@@ -36,6 +38,34 @@ export interface Axes {
   grille?: boolean;
   /** Noms des ordonnées, chacun de la couleur de sa courbe (comme Regressi) */
   nomsY?: { texte: string; couleur: string }[];
+  /** Graduations logarithmiques (Tgraduation gLog) */
+  logX?: boolean;
+  logY?: boolean;
+}
+
+/** Bornes d'un axe logarithmique : valeurs strictement positives, petite marge multiplicative */
+export function bornesLog(valeurs: Float64Array[]): [number, number] {
+  let min = Infinity, max = -Infinity;
+  for (const v of valeurs) for (const z of v) if (z > 0 && Number.isFinite(z)) { if (z < min) min = z; if (z > max) max = z; }
+  if (!Number.isFinite(min)) return [0.1, 10];
+  if (min === max) return [min / 2, max * 2];
+  const k = Math.pow(max / min, 0.04);
+  return [min / k, max * k];
+}
+
+/** Graduations d'un axe logarithmique : puissances de 10 (aussi 2 et 5, ou toutes, sur une plage courte), petites graduations 2…9 */
+function graduationsLog(min: number, max: number): { v: number; texte: boolean }[] {
+  const out: { v: number; texte: boolean }[] = [];
+  const decades = Math.log10(max / min);
+  for (let e = Math.floor(Math.log10(min)); e <= Math.ceil(Math.log10(max)); e++) {
+    const d = Math.pow(10, e);
+    for (let m = 1; m <= 9; m++) {
+      const v = m * d;
+      if (v < min * (1 - 1e-9) || v > max * (1 + 1e-9)) continue;
+      out.push({ v, texte: m === 1 || decades < 1.2 || (decades < 2.5 && (m === 2 || m === 5)) });
+    }
+  }
+  return out;
 }
 
 export interface Repere {
@@ -90,18 +120,23 @@ export function dessiner(ctx: CanvasRenderingContext2D, largeur: number, hauteur
   const haut = 40;
   const bas = hauteur - 80;
   const { xmin, xmax, ymin, ymax } = axes;
-  const sx = (droite - gauche) / (xmax - xmin);
-  const sy = (bas - haut) / (ymax - ymin);
-  const versEcranX = (x: number) => gauche + (x - xmin) * sx;
-  const versEcranY = (y: number) => bas - (y - ymin) * sy;
+  const lx = !!axes.logX && xmin > 0;
+  const ly = !!axes.logY && ymin > 0;
+  const log = (v: number) => (v > 0 ? Math.log10(v) : NaN);
+  const fx = lx ? log : (v: number) => v;
+  const fy = ly ? log : (v: number) => v;
+  const sx = (droite - gauche) / (fx(xmax) - fx(xmin));
+  const sy = (bas - haut) / (fy(ymax) - fy(ymin));
+  const versEcranX = (x: number) => gauche + (fx(x) - fx(xmin)) * sx;
+  const versEcranY = (y: number) => bas - (fy(y) - fy(ymin)) * sy;
   const rep: Repere = {
     gauche, droite, haut, bas, axes, versEcranX, versEcranY,
-    versMondeX: (px) => xmin + (px - gauche) / sx,
-    versMondeY: (py) => ymin + (bas - py) / sy,
+    versMondeX: (px) => (lx ? Math.pow(10, fx(xmin) + (px - gauche) / sx) : xmin + (px - gauche) / sx),
+    versMondeY: (py) => (ly ? Math.pow(10, fy(ymin) + (bas - py) / sy) : ymin + (bas - py) / sy),
   };
 
   // Axes : l'axe des abscisses passe par y=0 s'il est visible, sinon en bas.
-  const yAxeX = ymin <= 0 && ymax >= 0 ? versEcranY(0) : bas;
+  const yAxeX = !ly && ymin <= 0 && ymax >= 0 ? versEcranY(0) : bas;
   const xAxeY = gauche - 8; // axe des ordonnées à gauche (comme Regressi)
   ctx.strokeStyle = '#000';
   ctx.lineWidth = 1;
@@ -114,12 +149,12 @@ export function dessiner(ctx: CanvasRenderingContext2D, largeur: number, hauteur
   fleche(ctx, xAxeY, haut - 14, 'haut');
   fleche(ctx, droite + 16, yAxeX, 'droite');
   // trait vertical en x=0 si visible
-  if (xmin < 0 && xmax > 0) {
+  if (!lx && xmin < 0 && xmax > 0) {
     ctx.beginPath();
     ctx.moveTo(versEcranX(0), bas + 2);
     ctx.lineTo(versEcranX(0), haut);
     ctx.stroke();
-  } else if (xmin === 0) {
+  } else if (!lx && xmin === 0) {
     ctx.beginPath();
     ctx.moveTo(gauche, yAxeX);
     ctx.lineTo(gauche, haut);
@@ -132,11 +167,29 @@ export function dessiner(ctx: CanvasRenderingContext2D, largeur: number, hauteur
   ctx.textBaseline = 'top';
   const px = pasRond(xmax - xmin, Math.max(2, Math.floor((droite - gauche) / 140)));
   const pyG = pasRond(ymax - ymin, Math.max(2, Math.floor((bas - haut) / 70)));
+  const gradX = lx ? graduationsLog(xmin, xmax) : [];
+  const gradY = ly ? graduationsLog(ymin, ymax) : [];
+  if (axes.grille && (lx || ly)) {
+    ctx.save();
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    for (const { v, texte } of gradX) {
+      ctx.strokeStyle = texte ? '#b8b8b8' : '#e2e2e2';
+      const e = Math.round(versEcranX(v)) + 0.5;
+      ctx.beginPath(); ctx.moveTo(e, haut); ctx.lineTo(e, bas); ctx.stroke();
+    }
+    for (const { v, texte } of gradY) {
+      ctx.strokeStyle = texte ? '#b8b8b8' : '#e2e2e2';
+      const e = Math.round(versEcranY(v)) + 0.5;
+      ctx.beginPath(); ctx.moveTo(gauche, e); ctx.lineTo(droite, e); ctx.stroke();
+    }
+    ctx.restore();
+  }
   if (axes.grille) {
     ctx.save();
     ctx.lineWidth = 1;
     ctx.setLineDash([3, 3]);
-    for (const [pas, couleur] of [[px / 2, '#e2e2e2'], [px, '#b8b8b8']] as const) {
+    for (const [pas, couleur] of (lx ? [] : [[px / 2, '#e2e2e2'], [px, '#b8b8b8']]) as [number, string][]) {
       ctx.strokeStyle = couleur;
       ctx.beginPath();
       for (let v = Math.ceil(xmin / pas) * pas; v <= xmax + pas * 1e-9; v += pas) {
@@ -146,7 +199,7 @@ export function dessiner(ctx: CanvasRenderingContext2D, largeur: number, hauteur
       }
       ctx.stroke();
     }
-    for (const [pas, couleur] of [[pyG / 2, '#e2e2e2'], [pyG, '#b8b8b8']] as const) {
+    for (const [pas, couleur] of (ly ? [] : [[pyG / 2, '#e2e2e2'], [pyG, '#b8b8b8']]) as [number, string][]) {
       ctx.strokeStyle = couleur;
       ctx.beginPath();
       for (let v = Math.ceil(ymin / pas) * pas; v <= ymax + pas * 1e-9; v += pas) {
@@ -158,7 +211,15 @@ export function dessiner(ctx: CanvasRenderingContext2D, largeur: number, hauteur
     }
     ctx.restore();
   }
-  for (let v = Math.ceil(xmin / px) * px; v <= xmax + px * 1e-9; v += px) {
+  for (const { v, texte } of gradX) {
+    const e = versEcranX(v);
+    ctx.beginPath();
+    ctx.moveTo(e, yAxeX);
+    ctx.lineTo(e, yAxeX - (texte ? 7 : 3));
+    ctx.stroke();
+    if (texte) ctx.fillText(formatGraduation(v, v), e, Math.min(yAxeX, bas) + 12);
+  }
+  for (let v = Math.ceil(xmin / px) * px; !lx && v <= xmax + px * 1e-9; v += px) {
     const e = versEcranX(v);
     ctx.beginPath();
     ctx.moveTo(e, yAxeX);
@@ -179,7 +240,15 @@ export function dessiner(ctx: CanvasRenderingContext2D, largeur: number, hauteur
   ctx.textAlign = 'right';
   ctx.textBaseline = 'bottom';
   const py = pasRond(ymax - ymin, Math.max(2, Math.floor((bas - haut) / 70)));
-  for (let v = Math.ceil(ymin / py) * py; v <= ymax + py * 1e-9; v += py) {
+  for (const { v, texte } of gradY) {
+    const e = versEcranY(v);
+    ctx.beginPath();
+    ctx.moveTo(xAxeY, e);
+    ctx.lineTo(xAxeY - (texte ? 4 : 2), e);
+    ctx.stroke();
+    if (texte) ctx.fillText(formatGraduation(v, v), xAxeY - 2, e + 3);
+  }
+  for (let v = Math.ceil(ymin / py) * py; !ly && v <= ymax + py * 1e-9; v += py) {
     const e = versEcranY(v);
     if (Math.abs(v) < py * 1e-9 && yAxeX !== bas) continue; // le 0 est sur l'axe X
     ctx.beginPath();
@@ -222,15 +291,20 @@ export function dessiner(ctx: CanvasRenderingContext2D, largeur: number, hauteur
     if (c.ligne) {
       ctx.beginPath();
       let debut = true;
-      for (let i = 0; i < c.x.length; i++) {
-        const X = c.x[i];
-        const Y = c.y[i];
+      const lx = c.lisse?.x ?? c.x, ly = c.lisse?.y ?? c.y;
+      for (let i = 0; i < lx.length; i++) {
+        const X = lx[i];
+        const Y = ly[i];
         if (!Number.isFinite(X) || !Number.isFinite(Y)) {
           debut = true;
           continue;
         }
         const ex = versEcranX(X);
         const ey = versEcranY(Y);
+        if (!Number.isFinite(ex) || !Number.isFinite(ey)) {
+          debut = true;
+          continue;
+        }
         if (debut) ctx.moveTo(ex, ey);
         else ctx.lineTo(ex, ey);
         debut = false;
@@ -261,6 +335,7 @@ export function dessiner(ctx: CanvasRenderingContext2D, largeur: number, hauteur
         if (!Number.isFinite(X) || !Number.isFinite(Y)) continue;
         const ex = Math.round(versEcranX(X)) + 0.5;
         const ey = Math.round(versEcranY(Y)) + 0.5;
+        if (!Number.isFinite(ex) || !Number.isFinite(ey)) continue;
         switch (m) {
           case 1: // croix diagonale
             ctx.moveTo(ex - t, ey - t); ctx.lineTo(ex + t, ey + t);

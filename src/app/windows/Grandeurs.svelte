@@ -14,11 +14,43 @@
   let memoEl: HTMLTextAreaElement | undefined = $state();
   /** Bouton « Incertitudes » enfoncé : colonnes u(x) */
   let voirIncert = $state(false);
+  // Tableau virtualisé au-delà de quelques centaines de lignes : seules les lignes visibles sont créées
+  const VIRTUEL = 300;
+  let zone: HTMLDivElement | undefined = $state();
+  let defil = $state(0);
+  let hZone = $state(600);
+  let hLigne = $state(31);
   let dialogueAjout = $state<'variable' | 'constante' | 'calculee' | null>(null);
   /** Choix d'une grandeur pour Trier, Sup. colonne, Continuité (supprdlg.pas) */
   let choix = $state<{ titre: string; note: string; noms: string[]; nom: string; action: (n: string) => void } | null>(null);
   /** Edition d'une constante expérimentale (onglet Paramètres) */
   let editionConst = $state<{ page: number; col: number; texte: string; incert: boolean } | null>(null);
+
+  const lignesVues = $derived.by(() => {
+    const total = (vue?.nmes ?? 0) + 1;
+    if (total <= VIRTUEL) return { debut: 0, fin: total, avant: 0, apres: 0 };
+    const debut = Math.min(total, Math.max(0, Math.floor(defil / hLigne) - 20));
+    const fin = Math.min(total, Math.ceil((defil + hZone) / hLigne) + 20);
+    return { debut, fin, avant: debut * hLigne, apres: (total - fin) * hLigne };
+  });
+
+  // hauteur réelle d'une ligne (police, zoom)
+  $effect(() => {
+    void lignesVues;
+    const tr = zone?.querySelector<HTMLTableRowElement>('tbody tr:not(.espace)');
+    const h = tr?.getBoundingClientRect().height;
+    if (h && Math.abs(h - hLigne) > 0.5) hLigne = h;
+  });
+
+  // la cellule choisie au clavier reste visible (lignes virtuelles)
+  $effect(() => {
+    const l = selection?.ligne;
+    if (l === undefined || !zone || (vue?.nmes ?? 0) + 1 <= VIRTUEL) return;
+    const entete = zone.querySelector('thead')?.getBoundingClientRect().height ?? 60;
+    const y = l * hLigne;
+    if (y < zone.scrollTop) zone.scrollTop = y;
+    else if (y + hLigne > zone.scrollTop + zone.clientHeight - entete) zone.scrollTop = y + hLigne - zone.clientHeight + entete;
+  });
 
   const vue = $derived.by(() => {
     app.version;
@@ -235,7 +267,7 @@
       <button class="bouton" title={app.doc?.angleEnDegre ? "Angles en degrés (cliquer pour passer en radians)" : "Angles en radians (cliquer pour passer en degrés)"} onclick={basculerAngle}>{@html ICONES.angle}Angles</button>
     </div>
     {#if vue}
-      <div class="grille-zone">
+      <div class="grille-zone" bind:this={zone} bind:clientHeight={hZone} onscroll={(e) => (defil = e.currentTarget.scrollTop)}>
         <table class="grille">
           <thead>
             <tr class="noms">
@@ -254,7 +286,8 @@
             </tr>
           </thead>
           <tbody>
-            {#each Array.from({ length: vue.nmes + 1 }) as _, i}
+            {#if lignesVues.avant > 0}<tr class="espace" aria-hidden="true"><td colspan="999" style:height="{lignesVues.avant}px"></td></tr>{/if}
+            {#each Array.from({ length: lignesVues.fin - lignesVues.debut }, (_, k) => lignesVues.debut + k) as i (i)}
               <tr class:lignesel={plage && ancre !== null && i >= plage.debut && i <= plage.fin}>
                 <td
                   class="idx"
@@ -292,6 +325,7 @@
                 {/each}
               </tr>
             {/each}
+            {#if lignesVues.apres > 0}<tr class="espace" aria-hidden="true"><td colspan="999" style:height="{lignesVues.apres}px"></td></tr>{/if}
           </tbody>
         </table>
       </div>

@@ -383,6 +383,9 @@
   ondrop={depose}
 >
   <MenuBar {menus} />
+  {#if app.occupe}
+    <div class="sablier" role="status" aria-live="polite"><span class="rond"></span>{app.occupe}</div>
+  {/if}
 
   <div class="toolbar">
     <button class="tb-btn petit" title="Enregistrer (F2)" onclick={() => enregistrer(false)} disabled={!ouvert}>{@html ICONES.enregistrer}</button>

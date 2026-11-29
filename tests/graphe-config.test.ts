@@ -28,13 +28,14 @@ describe('Graphe : section GRAPHE VAR', () => {
   });
   it('réécrit les courbes en gardant les autres options', () => {
     const f = fichier();
-    ecrireConfigGraphe(f, [{ x: 'X1', y: 'Y1', couleur: 255, ligne: 0, trace: TRACE_LIGNE | TRACE_POINT, motif: 5 }], { options: OG_GRILLE, dimPoint: 4, epaisseur: 2 });
+    ecrireConfigGraphe(f, [{ x: 'X1', y: 'Y1', couleur: 255, ligne: 0, trace: TRACE_LIGNE | TRACE_POINT, motif: 5 }], { options: OG_GRILLE, dimPoint: 4, epaisseur: 2, gradX: 0, gradY: 1, ordreLissage: 5 });
     const c = lireConfigGraphe(f);
     expect(c).toEqual([{ x: 'X1', y: 'Y1', couleur: 255, ligne: 0, trace: 3, motif: 5 }]);
     const o = f[0].subs.find((s) => s.name === 'OPTIONS')!;
     expect(o.lines[0]).toBe('1');
     expect(o.lines[22]).toBe(' 0.00000000000000E+0000');
     expect(o.rawHeader).toBe('&23 OPTIONS');
-    expect(lireOptionsGraphe(f)).toEqual({ options: OG_GRILLE, dimPoint: 4, epaisseur: 2 });
+    expect(lireOptionsGraphe(f)).toEqual({ options: OG_GRILLE, dimPoint: 4, epaisseur: 2, gradX: 0, gradY: 1, ordreLissage: 5 });
+    expect(f[0].subs.find((s) => s.name === 'GRADUATION')!.lines.slice(0, 2)).toEqual(['0', '1']);
   });
 });

@@ -84,3 +84,30 @@ describe.skipIf(!AVEC_EXEMPLES)('exemples avec équations différentielles', () 
     expect(th[th.length - 1]).toBeGreaterThan(th[1]);
   });
 });
+
+describe('fichiers de J.-M. Millet (syntaxes de Regressi)', () => {
+  it('Npoints : nombre de points de la page', () => {
+    const ws = docT(6, 1, {}, ['u=stdev(t)/sqrt(Npoints)']);
+    expect(ws.erreurs).toEqual([]);
+    expect(ws.valeur(0, ws.byName('u')!)).toBeCloseTo(Math.sqrt(3.5) / Math.sqrt(6), 10);
+  });
+  it("Euler : z[0]=… puis z[i]=…, Δt, grandeur définie plus bas, vu[0] dans une expression, x'0=…", () => {
+    const ws = docT(101, 0.01, {}, [
+      "x'0=0.5_m/s", 'g=9.8', 'z[0]=0_m', 'vz[0]=0_m/s', 'az[0]=-g', 'k[0]=-2*vz[0]',
+      'z[i]=z[i-1]+vz[i-1]*Δt', 'vz[i]=vz[i-1]+az[i-1]*Δt', 'az=-g-0.5*vz',
+    ]);
+    expect(ws.erreurs).toEqual([]);
+    expect(ws.valeur(0, ws.byName("x'0")!)).toBe(0.5);
+    const vz = ws.colonne(0, ws.byName('vz')!)!;
+    const z = ws.colonne(0, ws.byName('z')!)!;
+    let zz = 0, vv = 0;
+    for (let i = 1; i <= 100; i++) {
+      const a = -9.8 - 0.5 * vv;
+      zz += vv * 0.01;
+      vv += a * 0.01;
+    }
+    expect(vz[100]).toBeCloseTo(vv, 9);
+    expect(z[100]).toBeCloseTo(zz, 9);
+    expect(ws.valeur(0, ws.byName('k[0]')!)).toBe(-0);
+  });
+});
