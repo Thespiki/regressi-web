@@ -1,6 +1,7 @@
 <script lang="ts">
   /** Fenêtre « Grandeurs » (valeurs.pas) : onglets Paramètres / Tableau / Expressions. */
   import { app } from '../state.svelte';
+  import { confirmer } from '../questions.svelte';
   import { ICONES } from '../icons';
   import { formatNombre, lireNombre } from '../format';
   import NouvelleGrandeur from '../NouvelleGrandeur.svelte';
@@ -178,11 +179,11 @@
       noms, nom: noms.includes(nomCourant()) ? nomCourant() : noms[noms.length - 1], action: (n) => app.rendreContinu(n),
     };
   }
-  function supprimerLignes() {
+  async function supprimerLignes() {
     if (!plage || plage.debut >= vue!.nmes) return app.info('Sélectionnez les lignes à supprimer (Maj+clic pour plusieurs)', 'erreur');
     const fin = Math.min(plage.fin, vue!.nmes - 1);
     const n = fin - plage.debut + 1;
-    if (!confirm(n > 1 ? `Supprimer les lignes ${plage.debut} à ${fin} ?` : `Supprimer la ligne ${plage.debut} ?`)) return;
+    if (!(await confirmer(n > 1 ? `Supprimer les lignes ${plage.debut} à ${fin} ?` : `Supprimer la ligne ${plage.debut} ?`, { ok: 'Supprimer', danger: true }))) return;
     app.supprimerLignesPage(plage.debut, fin);
     selection = null;
     ancre = null;
@@ -198,12 +199,11 @@
     choix = { titre: 'Trier les pages', note: 'Pages rangées par valeurs croissantes de :', noms, nom: noms[0], action: (n) => app.trierLesPages(n) };
   }
   function basculerAngle() {
-    if (!app.doc) return;
-    if (!confirm(app.doc.angleEnDegre ? 'Passer les angles en radians ?' : 'Passer les angles en degrés ?')) return;
-    app.doc.angleEnDegre = !app.doc.angleEnDegre;
-    app.miseAJour();
-    app.info(app.doc.angleEnDegre ? 'Angles en degrés' : 'Angles en radians');
+    app.basculerAngle();
   }
+  const degres = $derived((app.version, app.doc?.angleEnDegre ?? false));
+  const titreAngle = $derived(degres ? 'Angles en degrés (cliquer pour passer en radians)' : 'Angles en radians (cliquer pour passer en degrés)');
+  const uniteAngle = $derived(degres ? '°' : 'rad');
 
   const listeCategorie = $derived.by(() => {
     app.version;
@@ -263,8 +263,8 @@
       <button class="bouton" onclick={() => window.print()}>{@html ICONES.imprimer}Imprimer</button>
       <button class="bouton" onclick={copierTableau}>{@html ICONES.copier}Copier</button>
       <button class="bouton" title="Rend continue une variable par un modulo 360° (2π)" onclick={continuite}>{@html ICONES.continuite}Continuité</button>
-      <button class="bouton" title="Supprime toutes les données de la page courante" onclick={() => confirm('Supprimer toutes les données de la page ?') && app.viderPage()}>{@html ICONES.supligne}RàZ</button>
-      <button class="bouton" title={app.doc?.angleEnDegre ? "Angles en degrés (cliquer pour passer en radians)" : "Angles en radians (cliquer pour passer en degrés)"} onclick={basculerAngle}>{@html ICONES.angle}Angles</button>
+      <button class="bouton" title="Supprime toutes les données de la page courante" onclick={async () => (await confirmer('Supprimer toutes les données de la page ?', { ok: 'Supprimer', danger: true })) && app.viderPage()}>{@html ICONES.supligne}RàZ</button>
+      <button class="bouton" title={titreAngle} onclick={basculerAngle}>{@html ICONES.angle}Angles ({uniteAngle})</button>
     </div>
     {#if vue}
       <div class="grille-zone" bind:this={zone} bind:clientHeight={hZone} onscroll={(e) => (defil = e.currentTarget.scrollTop)}>
@@ -337,7 +337,7 @@
       <button class="bouton" onclick={() => app.miseAJour()} title="Calcule les grandeurs créées ou modifiées (raccourci : F2 ou Enter pavé numérique)">{@html ICONES.majour}Mise à jour</button>
       <button class="bouton" onclick={() => window.print()}>{@html ICONES.imprimer}Imprimer</button>
       <button class="bouton" onclick={() => navigator.clipboard?.writeText(app.memoTexte)}>{@html ICONES.copier}Copier</button>
-      <button class="bouton" onclick={basculerAngle}>{@html ICONES.angle}Angles</button>
+      <button class="bouton" title={titreAngle} onclick={basculerAngle}>{@html ICONES.angle}Angles ({uniteAngle})</button>
     </div>
     <div class="expressions">
       <div class="panneau-gauche">

@@ -11,6 +11,7 @@ import { readRw3, writeRw3 } from '../core/rw3/document';
 import { Modelisation, type CalculPage } from '../core/modele/modelisation';
 import { calculerPage, type CalculPageMode } from '../core/pagecalc';
 import { prefs, lireSauvegarde, oublierSauvegarde, sauvegarder } from './preferences.svelte';
+import { confirmer } from './questions.svelte';
 
 export type Fenetre = 'grandeurs' | 'graphe' | 'fourier' | 'statistique' | 'grapheParam' | 'grapheEuler' | 'graphe3D';
 /** Seconde fenêtre affichée dans une mosaïque (Fenêtre > mosaïque) */
@@ -359,6 +360,22 @@ class AppState {
     this.version++;
   }
 
+  /**
+   * Bouton « Angles » du tableau et de la modélisation (TrigoBtnClick / ChangeAngle) :
+   * une seule confirmation, puis tout est recalculé. Renvoie faux si abandon.
+   */
+  async basculerAngle(): Promise<boolean> {
+    if (!this.doc || !this.ws) return false;
+    if (!(await confirmer(this.doc.angleEnDegre ? 'Passer les angles en radians ?' : 'Passer les angles en degrés ?', { ok: 'Oui', annuler: 'Non' }))) return false;
+    if (!this.doc || !this.ws) return false;
+    this.doc.angleEnDegre = !this.doc.angleEnDegre;
+    this.ws.rebuild();
+    if (this.texteModele.trim()) this.compilerModele();
+    this.modifie = true;
+    this.version++;
+    return true;
+  }
+
   /** Edition > Réinitialisation (RazItem) : mise à jour des calculs, puis paramètres et modèle remis à zéro */
   reinitialiser(razParam: boolean, razModele: boolean) {
     if (!this.doc) return;
@@ -377,14 +394,14 @@ class AppState {
   }
 
   /** Edition > Récupération sauvegarde auto. (RecupItem) */
-  recupererSauvegarde(): boolean {
+  async recupererSauvegarde(): Promise<boolean> {
     const s = lireSauvegarde();
     if (!s) {
       this.info('Pas de sauvegarde automatique dans ce navigateur', 'erreur');
       return false;
     }
     const quand = new Date(s.date).toLocaleString('fr-FR');
-    if (!confirm(`Récupérer « ${s.nom} » sauvegardé automatiquement le ${quand} ?`)) return false;
+    if (!(await confirmer(`Récupérer « ${s.nom} » sauvegardé automatiquement le ${quand} ?`, { ok: 'Récupérer' }))) return false;
     this.ouvrirOctets(s.octets, s.nom);
     this.fileHandle = null;
     this.modifie = true;
@@ -392,8 +409,8 @@ class AppState {
   }
 
   /** Fichier > Fermer : retour à l'écran d'accueil (la reprise automatique est oubliée) */
-  fermerDocument() {
-    if (this.modifie && !confirm('Le document a été modifié et pas enregistré. Le fermer quand même ?')) return;
+  async fermerDocument() {
+    if (this.modifie && !(await confirmer('Le document a été modifié et pas enregistré. Le fermer quand même ?', { ok: 'Fermer sans enregistrer', danger: true }))) return;
     this.doc = null;
     this.ws = null;
     this.nomFichier = '';
@@ -792,9 +809,18 @@ class AppState {
     this.fenetre = 'graphe';
   }
 
+  /** Les informations disparaissent seules ; les erreurs restent jusqu'au clic sur OK. */
   info(texte: string, type: 'info' | 'erreur' = 'info') {
     this.message = { texte, type };
+    clearTimeout(this.minuterieMessage);
+    if (type === 'info') {
+      const duree = Math.min(8000, 3000 + texte.length * 40);
+      this.minuterieMessage = setTimeout(() => {
+        if (this.message?.texte === texte && this.message.type === 'info') this.message = null;
+      }, duree);
+    }
   }
+  private minuterieMessage: ReturnType<typeof setTimeout> | undefined;
 }
 
 export const app = new AppState();

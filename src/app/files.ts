@@ -5,6 +5,7 @@
  */
 import { app } from './state.svelte';
 import { lireVotable } from '../core/io/votable';
+import { confirmer, informer } from './questions.svelte';
 
 const TYPES = [
   { description: 'Fichiers Regressi', accept: { 'application/octet-stream': ['.rw3'] } },
@@ -35,7 +36,7 @@ async function ouvrirSelonType(f: File, transpose = false): Promise<boolean> {
     return false;
   }
   // gros fichier : confirmation au-delà de 50 Mo, sablier pendant la lecture
-  if (f.size > 50e6 && !confirm(`${nom} fait ${Math.round(f.size / 1e6)} Mo : sa lecture et ses calculs risquent d'être très longs et de bloquer la page. Continuer ?`)) return false;
+  if (f.size > 50e6 && !(await confirmer(`${nom} fait ${Math.round(f.size / 1e6)} Mo : sa lecture et ses calculs risquent d'être très longs et de bloquer la page. Continuer ?`, { ok: 'Continuer' }))) return false;
   if (f.size > 300e3) return app.sablier(`Lecture de ${nom}…`, () => lireOctets(f, nom, transpose));
   return lireOctets(f, nom, transpose);
 }
@@ -84,6 +85,48 @@ export async function ouvrirFichier(transpose = false) {
   input.click();
 }
 
+/**
+ * Lien direct vers un fichier : https://…/?fichier=<adresse du .rw3, .csv ou .txt>.
+ * Un prof peut ainsi mettre dans un TP un lien qui ouvre directement les données.
+ * Le serveur du fichier doit autoriser la lecture depuis un autre site (CORS).
+ * Renvoie vrai si un lien était présent.
+ */
+export async function ouvrirDepuisLien(): Promise<boolean> {
+  const params = new URLSearchParams(location.search);
+  const adresse = params.get('fichier');
+  if (!adresse) return false;
+  // l'adresse est retirée de la barre : un rechargement ne doit pas écraser le travail fait depuis
+  params.delete('fichier');
+  const reste = params.toString();
+  history.replaceState(null, '', location.pathname + (reste ? '?' + reste : '') + location.hash);
+  let url: URL;
+  try {
+    url = new URL(adresse, location.href);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error();
+  } catch {
+    app.info(`Lien vers un fichier incorrect : ${adresse}`, 'erreur');
+    return true;
+  }
+  const nom = decodeURIComponent(url.pathname.split('/').pop() || 'fichier.rw3');
+  if (estVideo(nom) || estImage(nom)) {
+    app.info(`${nom} : seuls les fichiers .rw3, .csv, .txt et .dat peuvent être ouverts par un lien`, 'erreur');
+    return true;
+  }
+  try {
+    const r = await fetch(url, { credentials: 'omit' });
+    if (!r.ok) throw new Error(`le serveur a répondu ${r.status}`);
+    const octets = new Uint8Array(await r.arrayBuffer());
+    if (octets.length > 50e6) throw new Error('fichier de plus de 50 Mo');
+    ouvrirOctetsSelonType(octets, nom);
+    app.fileHandle = null;
+    app.modifie = false;
+  } catch (e) {
+    const raison = e instanceof TypeError ? 'le site qui l’héberge n’autorise pas sa lecture depuis Regressi (CORS) ou il est injoignable' : (e as Error).message;
+    app.info(`Impossible d'ouvrir ${nom} : ${raison}`, 'erreur');
+  }
+  return true;
+}
+
 export async function ouvrirFichierDepose(f: File) {
   await ouvrirSelonType(f);
   app.fileHandle = null;
@@ -102,6 +145,7 @@ export async function enregistrer(sous = false) {
       app.fileHandle = h;
       app.nomFichier = h.name;
     } else {
+      await prevenirTelechargement();
       const blob = new Blob([bytes as BlobPart], { type: 'application/octet-stream' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
@@ -113,6 +157,28 @@ export async function enregistrer(sous = false) {
     app.info('Fichier enregistré');
   } catch (e) {
     if ((e as Error).name !== 'AbortError') app.info((e as Error).message, 'erreur');
+  }
+}
+
+/**
+ * Firefox / Safari : pas d'écriture directe dans un fichier. On le dit une fois,
+ * sinon on croit avoir enregistré dans le fichier ouvert alors qu'une copie part dans Téléchargements.
+ */
+async function prevenirTelechargement() {
+  const CLE = 'regressi-web-telechargement-explique';
+  try {
+    if (localStorage.getItem(CLE)) return;
+  } catch {
+    return;
+  }
+  await informer(
+    "Avec ce navigateur, Regressi ne peut pas réécrire le fichier que vous avez ouvert : chaque enregistrement télécharge une copie (.rw3) dans votre dossier Téléchargements.\n\n" +
+      "Pour retrouver votre travail, rouvrez ce fichier téléchargé. Avec Chrome ou Edge, « Enregistrer » réécrit directement le fichier d'origine.",
+  );
+  try {
+    localStorage.setItem(CLE, '1');
+  } catch {
+    /* navigation privée */
   }
 }
 

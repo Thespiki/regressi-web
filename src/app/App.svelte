@@ -10,7 +10,7 @@
   import Graphe3D from './windows/Graphe3D.svelte';
   import { app, type Fenetre } from './state.svelte';
   import { ICONES } from './icons';
-  import { ouvrirFichier, ouvrirFichierDepose, enregistrer, exporterTexte, nomAvecExtension, choisirFichier, envoyer, decoderTexte } from './files';
+  import { ouvrirFichier, ouvrirFichierDepose, enregistrer, exporterTexte, nomAvecExtension, choisirFichier, envoyer, decoderTexte, ouvrirDepuisLien } from './files';
   import { exporterLatex, exporterPython, exporterTableur } from '../core/io/texte';
   import { pasDisponible } from './actions';
   import Rapport from './Rapport.svelte';
@@ -26,6 +26,8 @@
   import ImageIntensite from './pointage/ImageIntensite.svelte';
   import { prefs, type Disposition } from './preferences.svelte';
   import { lireEtat as etatPointage } from './pointage/session';
+  import { confirmer } from './questions.svelte';
+  import Dialogue from './Dialogue.svelte';
 
   let dialogueClavier = $state(false);
   let dialogueRapport = $state(false);
@@ -47,8 +49,8 @@
   }
   let dialogueAcq = $state<'son' | 'arduino-temps' | 'arduino-point' | 'oscillo' | 'simulation' | null>(null);
   /** Nouveau document : on prévient si le document ouvert n'est pas enregistré (verifSauve) */
-  function nouveauAcq(d: NonNullable<typeof dialogueAcq>) {
-    if (app.modifie && !confirm('Le document ouvert a été modifié et pas enregistré. Le remplacer quand même ?')) return;
+  async function nouveauAcq(d: NonNullable<typeof dialogueAcq>) {
+    if (app.modifie && !(await confirmer('Le document ouvert a été modifié et pas enregistré. Le remplacer quand même ?', { ok: 'Remplacer', danger: true }))) return;
     dialogueAcq = d;
   }
   /** Collage : si le navigateur refuse la lecture directe du presse-papiers, zone où coller */
@@ -163,7 +165,9 @@
   });
 
   // Au chargement : on reprend là où on en était (document et pointage vidéo)
-  if (!app.doc) app.restaurerSession();
+  // (un lien ?fichier=… est prioritaire ; la sauvegarde auto. reste récupérable par Edition)
+  if (new URLSearchParams(location.search).has('fichier')) void ouvrirDepuisLien();
+  else if (!app.doc) app.restaurerSession();
   const pointagePrecedent = etatPointage();
   if (pointagePrecedent && !app.pointage) app.ouvrirPointage(null, pointagePrecedent.visible !== false);
 
@@ -259,8 +263,8 @@
         { label: 'Coller document', action: () => coller('Nouveau document : collez le tableau de valeurs', (t) => app.nouveauDepuisTexte(t, 'presse-papiers.rw3')) },
         { sep: true },
         { label: "En-tête d'impression", action: () => { texteEntete = prefs.p.entete; dialogueEntete = true; } },
-        { label: 'Récupération sauvegarde auto.', action: () => (!app.modifie || confirm('Le document ouvert a été modifié et pas enregistré. Le remplacer quand même ?')) && app.recupererSauvegarde() },
-        { label: 'Réinitialisation', action: () => app.reinitialiser(confirm('Remettre les paramètres du modèle à leur valeur initiale ?'), !!app.texteModele.trim() && confirm('Effacer le modèle ?')), inactif: !ouvert },
+        { label: 'Récupération sauvegarde auto.', action: async () => { if (!app.modifie || (await confirmer('Le document ouvert a été modifié et pas enregistré. Le remplacer quand même ?', { ok: 'Remplacer', danger: true }))) await app.recupererSauvegarde(); } },
+        { label: 'Réinitialisation', action: async () => app.reinitialiser(await confirmer('Remettre les paramètres du modèle à leur valeur initiale ?', { ok: 'Oui', annuler: 'Non' }), !!app.texteModele.trim() && (await confirmer('Effacer le modèle ?', { ok: 'Effacer', annuler: 'Garder', danger: true }))), inactif: !ouvert },
         { label: 'Recalculer', raccourci: 'F4', action: () => app.ws && (app.ws.recalcule(), app.version++) },
       ],
     },
@@ -301,8 +305,8 @@
         { label: 'Trier', action: () => { nomTri = grandeursTri[0]?.nom ?? ''; if (nomTri) dialogueTri = true; else app.info('Pas de constante ni de paramètre pour trier les pages', 'erreur'); }, inactif: !ouvert },
         { label: 'Rééchantillonner', action: () => (dialoguePages = 'reechantillonner'), inactif: !ouvert },
         { label: 'Sélectionner', action: () => (dialoguePages = 'selectionner'), inactif: !ouvert },
-        { label: 'Grouper', action: () => confirm('Mettre toutes les pages actives bout à bout dans une seule page ?') && app.grouperLesPages(), inactif: !ouvert },
-        { label: 'Grouper colonnes', action: () => confirm('Transformer les pages en colonnes ?') && app.grouperEnColonnes(), inactif: !ouvert || (app.doc?.pages.length ?? 0) < 2 },
+        { label: 'Grouper', action: async () => (await confirmer('Mettre toutes les pages actives bout à bout dans une seule page ?', { ok: 'Grouper' })) && app.grouperLesPages(), inactif: !ouvert },
+        { label: 'Grouper colonnes', action: async () => (await confirmer('Transformer les pages en colonnes ?', { ok: 'Transformer' })) && app.grouperEnColonnes(), inactif: !ouvert || (app.doc?.pages.length ?? 0) < 2 },
       ],
     },
     { titre: 'Options', items: [{ label: 'Options…', action: () => (dialogueOptions = true) }] },
@@ -687,8 +691,14 @@
 {/if}
 
 {#if app.message}
-  <div class="message" class:erreur={app.message.type === 'erreur'}>
+  <div class="message" class:erreur={app.message.type === 'erreur'} role={app.message.type === 'erreur' ? 'alert' : 'status'}>
     {app.message.texte}
-    <button onclick={() => (app.message = null)}>OK</button>
+    {#if app.message.type === 'erreur'}
+      <button onclick={() => (app.message = null)}>OK</button>
+    {:else}
+      <button class="fermer-message" title="Fermer" aria-label="Fermer" onclick={() => (app.message = null)}>×</button>
+    {/if}
   </div>
 {/if}
+
+<Dialogue />

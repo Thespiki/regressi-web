@@ -6,6 +6,7 @@
    */
   import { onDestroy, untrack } from 'svelte';
   import { app } from '../state.svelte';
+  import { confirmer } from '../questions.svelte';
   import { formatNombre, lireNombre } from '../format';
   import {
     cadenceDepuisInstants, clicsParImage, documentPointage, echelle, extremiteAxe, repereDefaut, tableauPointage, texteTableau,
@@ -795,8 +796,8 @@
     allerA(der.image);
   }
 
-  function toutEffacer() {
-    if (lignes.length && !confirm('Effacer toutes les mesures ?')) return;
+  async function toutEffacer() {
+    if (lignes.length && !(await confirmer('Effacer toutes les mesures ?', { ok: 'Effacer', danger: true }))) return;
     lignes = [];
     enCours = [];
   }
@@ -910,8 +911,8 @@
     cacher();
   }
 
-  function quitter() {
-    if (lignes.length && !confirm('Fermer cette vidéo ? Ses mesures seront effacées (pensez à Copier ou Traiter avant).')) return;
+  async function quitter() {
+    if (lignes.length && !(await confirmer('Fermer cette vidéo ? Ses mesures seront effacées (pensez à Copier ou Traiter avant).', { ok: 'Fermer', danger: true }))) return;
     effacerSession();
     pret = false;
     suiviEnCours = false;

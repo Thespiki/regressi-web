@@ -11,6 +11,7 @@
   const COEFF_PARAM = 1.023;
   const COEFF_PARAM_RAPIDE = 2;
 
+  const degres = $derived((app.version, app.doc?.angleEnDegre ?? false));
   let choixOuvert = $state(false);
   let optionsOuvert = $state(false);
   let saisies = $state<Record<string, string>>({});
@@ -104,16 +105,15 @@
       <svg viewBox="0 0 16 16" width="18" height="18"><path d="M3 2v12M13 2v12" stroke="#00a" stroke-width="1.5"/><path d="M3 8 L6 6 L6 10Z M13 8 L10 6 L10 10Z" fill="#000"/></svg>
       Bornes
     </button>
-    <button class="bouton-v" title={ctx.ws?.doc.angleEnDegre ? "Angles en degrés (cliquer pour radians)" : "Angles en radians (cliquer pour degrés)"} onclick={() => {
-      const ws = ctx.ws;
-      if (!ws) return;
-      ws.doc.angleEnDegre = !ws.doc.angleEnDegre;
-      ws.rebuild();
+    <button class="bouton-v" title={degres ? "Angles en degrés (cliquer pour passer en radians)" : "Angles en radians (cliquer pour passer en degrés)"} onclick={async () => {
+      if (!(await app.basculerAngle())) return;
+      // le contexte des paramètres se reconstruit sur app.version ; on relance le tracé du modèle
+      ctx.actualiser?.();
       ctx.modele?.compiler(ctx.texteModele.split(/\r?\n/));
       ctx.lancerModele(false);
     }}>
       <svg viewBox="0 0 16 16" width="18" height="18"><path d="M2 13 H14 M2 13 L11 4" stroke="#000" fill="none" stroke-width="1.3"/><path d="M8 13 A6 6 0 0 0 6.2 8.8" stroke="#c00" fill="none"/></svg>
-      Angles
+      Angles ({degres ? '°' : 'rad'})
     </button>
   </div>
 

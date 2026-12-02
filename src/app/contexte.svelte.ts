@@ -26,6 +26,8 @@ export interface ContexteGraphe {
   /** lu par les vues pour se redessiner */
   readonly version: number;
   rafraichir(): void;
+  /** reconstruit tout de suite les données d'un contexte qui en garde une copie (graphe des paramètres) */
+  actualiser?(): void;
   compilerModele(): void;
   lancerModele(ajuste: boolean): void;
   /** axes initiaux (à l'ouverture d'un fichier) */

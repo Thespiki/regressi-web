@@ -57,6 +57,14 @@
 
   const c = $derived(courbes[Math.min(courante, courbes.length - 1)]);
   const trajectoire = $derived(courbes.length === 1 && noms.indexOf(courbes[0].x) > 0 && noms.indexOf(courbes[0].y) > 0);
+  /** Pourquoi les vecteurs ne peuvent pas être tracés (vide si possible) */
+  const raisonVecteurs = $derived.by(() => {
+    if (trajectoire) return '';
+    const debut = 'Les coordonnées actuelles ne permettent pas le tracé des vecteurs vitesse et accélération : ';
+    if (courbes.length > 1) return debut + 'il faut une seule courbe, la trajectoire y(x).';
+    const t = noms[0];
+    return debut + `l'abscisse et l'ordonnée doivent être des positions (par exemple x et y), pas ${t}.`;
+  });
 
   function option(bit: number, oui: boolean) {
     options = oui ? options | bit : options & ~bit;
@@ -161,7 +169,7 @@
               <span class="onglet-meca">Mécanique</span>
               <label class:gris={!trajectoire}><input type="checkbox" bind:checked={vitesse} disabled={!trajectoire} /> Vitesse</label>
               <label class:gris={!trajectoire}><input type="checkbox" bind:checked={acceleration} disabled={!trajectoire} /> Accélération</label>
-              {#if !trajectoire}<span class="rouge">Coordonnées incorrectes</span>{/if}
+              {#if raisonVecteurs}<span class="rouge raison">{raisonVecteurs}</span>{/if}
             </div>
           {/if}
         </fieldset>
@@ -203,7 +211,8 @@
   .supprimer { margin-left: auto; }
   .grad { font-size: 13px; }
   .moins { display: inline-block; width: 14px; height: 3px; background: #d00; vertical-align: middle; margin-right: 4px; }
-  .meca { width: 100%; display: flex; gap: 12px; align-items: center; border-top: 1px solid #ddd; padding-top: 4px; font-size: 13px; }
+  .raison { flex-basis: 100%; font-size: 12px; }
+  .meca { width: 100%; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; border-top: 1px solid #ddd; padding-top: 4px; font-size: 13px; }
   .onglet-meca { font-weight: bold; }
   .gris { color: #999; }
   .rouge { color: #d00; }

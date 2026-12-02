@@ -2,6 +2,7 @@
   /** Fenêtre « Graphe » des variables (graphvar.pas). */
   import { untrack } from 'svelte';
   import { app } from '../state.svelte';
+  import { saisir } from '../questions.svelte';
   import { ICONES } from '../icons';
   import { bornesAuto, bornesLog, couleurDelphi, dessiner, type Courbe, type Repere } from '../graph/plot';
   import { bSpline } from '../../core/calc/bspline';
@@ -829,8 +830,10 @@
         return;
       }
       case 'texte': {
-        const s = prompt('Texte à placer sur le graphe :');
-        if (s && s.trim()) dessins = [...dessins, { k: 'texte', x: r.versMondeX(px), y: r.versMondeY(py), texte: s.trim() }];
+        const x = r.versMondeX(px), y = r.versMondeY(py);
+        void saisir('Texte à placer sur le graphe :').then((s) => {
+          if (s && s.trim()) dessins = [...dessins, { k: 'texte', x, y, texte: s.trim() }];
+        });
         return;
       }
       case 'gomme':
@@ -965,13 +968,15 @@
     {#if !secondaire}
     <div
       class="bandeau-modele"
+      class:ferme={!ctx.voletModele}
       role="button"
-      tabindex="-1"
-      title={ctx.voletModele ? 'Fermer la modélisation' : 'Ouvrir la modélisation'}
+      tabindex="0"
+      aria-expanded={ctx.voletModele}
+      title={ctx.voletModele ? 'Fermer la modélisation' : 'Ouvrir la modélisation (F9)'}
       onclick={() => (ctx.voletModele = !ctx.voletModele)}
-      onkeydown={() => {}}
+      onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ctx.voletModele = !ctx.voletModele; } }}
     >
-      <span>Modélisation {ctx.voletModele ? '◂' : '▸'}</span>
+      <span>{ctx.voletModele ? 'Modélisation ◂' : 'Ouvrir la modélisation ▸'}</span>
     </div>
     {/if}
     <div class="graphe-droite">

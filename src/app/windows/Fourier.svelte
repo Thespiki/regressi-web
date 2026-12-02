@@ -306,7 +306,12 @@
         {#each Object.entries(NOMS_FENETRES) as [k, nom]}
           <label><input type="radio" name="fen" checked={fenetre === k} onchange={() => (fenetre = k as Fenetre)} /> {nom}</label>
         {/each}
-        <label title="Si le nombre de points n'est pas une puissance de 2"><input type="checkbox" bind:checked={zeros} /> Complément à zéro (sinon interpolation)</label>
+      </fieldset>
+      <fieldset>
+        <legend>Nombre de points</legend>
+        <span class="note">S'il n'est pas une puissance de 2 :</span>
+        <label><input type="radio" name="zeros" checked={zeros} onchange={() => (zeros = true)} /> complément à zéro (zero padding)</label>
+        <label><input type="radio" name="zeros" checked={!zeros} onchange={() => (zeros = false)} /> interpolation</label>
       </fieldset>
       <fieldset>
         <legend>Ordonnée</legend>
@@ -371,6 +376,7 @@
   .options-fft { display: flex; gap: 12px; padding: 6px 10px; background: #f6f6f6; border-bottom: 1px solid #ccc; flex-wrap: wrap; font-size: 14px; }
   .options-fft fieldset { display: flex; flex-direction: column; gap: 2px; border: 1px solid #ccc; padding: 4px 10px; }
   .info-fft { align-self: center; margin-left: 12px; font-size: 13px; color: #333; }
+  .options-fft .note { font-size: 12px; color: #555; }
   .statut { padding: 2px 8px; font-size: 13px; border-top: 1px solid #ccc; background: #f6f6f6; }
   .tableau-raies { max-width: 45%; overflow: auto; border-left: 1px solid #ccc; display: flex; gap: 4px; padding: 4px; }
   .tableau-raies table { border-collapse: collapse; font-size: 13px; }
