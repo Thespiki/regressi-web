@@ -49,6 +49,8 @@ class AppState {
   /** Menu Graphes du graphe des variables : second graphe, résidus, identification des pages */
   nGraphes = $state<'un' | 'cote' | 'dessous'>('un');
   residus = $state(false);
+  /** « Modèle en titre du graphe » : cadre avec le modèle et la valeur des paramètres */
+  modeleEnTitre = $state(false);
   identifierPages = $state(false);
   vecteurVitesse = $state(false);
   /** Fenêtre de pointage vidéo ou de lecture d'intensité d'une image, avec le fichier à ouvrir */

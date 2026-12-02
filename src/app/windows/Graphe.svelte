@@ -8,10 +8,11 @@
   import { bSpline } from '../../core/calc/bspline';
   import {
     GRAD_LOG, lireConfigGraphe, lireOptionsGraphe, MONDE_DROITE, MONDE_GAUCHE, MONDE_SANS, OG_GRILLE, OG_MEME_ECHELLE, OG_MEME_ZERO,
-    OG_ORTHONORME, OG_POLAIRE, OG_SEPAREES, OG_ZERO_GRADUE, TRACE_LIGNE, TRACE_POINT, type OptionsGraphe,
+    OG_ORTHONORME, OG_POLAIRE, OG_SEPAREES, OG_ZERO_GRADUE, TRACE_LIGNE, TRACE_POINT, ecrireConfigGraphe, type OptionsGraphe,
   } from '../graph/config';
   import CoordGraphe from './CoordGraphe.svelte';
   import { formatNombre, lireNombre } from '../format';
+  import { formatValeurEtUnite } from '../../core/modele/affichage';
   import { interpole, penteLocale, pointProche, unitePente } from '../graph/outils';
   import ModelePanel from './ModelePanel.svelte';
   import { ctxSecond, ctxVariables, type ContexteGraphe } from '../contexte.svelte';
@@ -599,7 +600,40 @@
     }
     if (fl) dessinerFleches(ctx, r, fl);
     dessinerOutils(ctx, r, reticules, tangentes, dessins, fugitif, trace, outil);
+    const titre = lignesTitreModele();
+    if (titre.length) dessinerTitreModele(ctx, r, titre);
   });
+
+  /** Lignes du cadre « Modèle en titre du graphe » (addModeleItemClick) : modèle puis paramètres de la page */
+  function lignesTitreModele(): string[] {
+    ctx.version;
+    const m = ctx.modele;
+    if (!app.modeleEnTitre || !ctx.voletModele || !m?.definie) return [];
+    const lignes = ctx.texteModele.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== '' && !l.startsWith("'"));
+    for (const g of m.parametres) {
+      const v = m.valeurParam(ctx.page, g);
+      if (Number.isFinite(v)) lignes.push(g.nom + ' = ' + formatValeurEtUnite(v, g.unite));
+    }
+    return lignes;
+  }
+
+  function dessinerTitreModele(g: CanvasRenderingContext2D, r: Repere, lignes: string[]) {
+    g.save();
+    g.font = '14px "Segoe UI", system-ui, sans-serif';
+    const h = 18;
+    const w = Math.max(...lignes.map((l) => g.measureText(l).width)) + 14;
+    const x0 = (r.gauche + r.droite) / 2 - w / 2, y0 = r.haut + 6;
+    g.fillStyle = 'rgba(255,255,255,0.92)';
+    g.fillRect(x0, y0, w, lignes.length * h + 8);
+    g.strokeStyle = '#0000ff';
+    g.lineWidth = 1;
+    g.strokeRect(x0 + 0.5, y0 + 0.5, w, lignes.length * h + 8);
+    g.fillStyle = '#0000ff';
+    g.textAlign = 'left';
+    g.textBaseline = 'top';
+    lignes.forEach((l, k) => g.fillText(l, x0 + 7, y0 + 5 + k * h));
+    g.restore();
+  }
 
   /** Réticules, tangentes, dessins et tracés provisoires */
   function dessinerOutils(
@@ -993,6 +1027,43 @@
     ctx.axesY = ctx.axesY.includes(nom) ? ctx.axesY.filter((n) => n !== nom) : [...ctx.axesY, nom];
   }
 
+  /** Clic droit sur une grandeur de la barre (LabelToolBar « clic droit -> à droite ») : ordonnée sur l'axe de droite */
+  function basculerDroite(e: MouseEvent, nom: string) {
+    e.preventDefault();
+    const ws = ctx.ws;
+    if (!ws || nom === ctx.axeX || ctx.parametres) return;
+    const fen = ws.doc.fenetres;
+    const cfg = lireConfigGraphe(fen);
+    const opt = lireOptionsGraphe(fen);
+    const axesY = ctx.axesY.includes(nom) ? ctx.axesY : [...ctx.axesY, nom];
+    // couleurs TColor (BGR) du dialogue Coordonnées ; une nouvelle courbe prend la première libre
+    const couleurs = [0x000000, 0xff0000, 0x0000ff, 0x800080, 0x008000, 0x800000];
+    const prises = new Set<number>();
+    const courbes = axesY.map((y) => {
+      const c = cfg.find((k) => k.y === y);
+      if (c) { prises.add(c.couleur); return c; }
+      const couleur = couleurs.find((v) => !prises.has(v) && !cfg.some((k) => k.couleur === v)) ?? 0;
+      prises.add(couleur);
+      return { x: ctx.axeX, y, couleur, ligne: 0, trace: TRACE_POINT, motif: 0, monde: MONDE_GAUCHE };
+    });
+    const c = courbes.find((k) => k.y === nom)!;
+    const deja = ctx.axesY.includes(nom) && c.monde === MONDE_DROITE;
+    c.monde = deja ? MONDE_GAUCHE : MONDE_DROITE;
+    ecrireConfigGraphe(fen, courbes, opt);
+    ctx.axesY = axesY;
+    app.modifie = true;
+    ctx.rafraichir();
+  }
+
+  /** Ordonnées placées sur l'axe de droite (soulignées dans la barre) */
+  const aDroite = $derived.by(() => {
+    ctx.version;
+    app.version;
+    const ws = ctx.ws;
+    if (!ws || ctx.parametres) return new Set<string>();
+    return new Set(lireConfigGraphe(ws.doc.fenetres).filter((c) => c.monde === MONDE_DROITE).map((c) => c.y));
+  });
+
   function copierGraphe() {
     canvas?.toBlob((b) => {
       if (!b) return;
@@ -1161,9 +1232,9 @@
       {#if !residus}
       <div class="choix-axes">
         {#each ctx.ws?.variables ?? [] as g}
-          <button class:y={ctx.axesY.includes(g.nom)} onclick={() => basculerY(g.nom)} title={g.nom === ctx.axeX ? 'Abscisse' : 'Ordonnée'}>{g.nom}</button>
+          <button class:y={ctx.axesY.includes(g.nom)} class:droite={ctx.axesY.includes(g.nom) && aDroite.has(g.nom)} onclick={() => basculerY(g.nom)} oncontextmenu={(e) => basculerDroite(e, g.nom)} title={g.nom === ctx.axeX ? 'Abscisse' : ctx.axesY.includes(g.nom) && aDroite.has(g.nom) ? 'Ordonnée sur l’axe de droite (clic droit : à gauche)' : 'Clic : ordonnée ; clic droit : ordonnée sur l’axe de droite'}>{g.nom}{ctx.axesY.includes(g.nom) && aDroite.has(g.nom) ? ' ▸' : ''}</button>
         {/each}
-        {#if !secondaire}<span class="aide aide-axes">Cliquer pour définir l'ordonnée ; « Coord. » pour l'abscisse et la représentation</span>{/if}
+        {#if !secondaire}<span class="aide aide-axes">Cliquer pour définir l'ordonnée ; clic droit → à droite ; « Coord. » pour l'abscisse</span>{/if}
         {#if !ctx.parametres && (ctx.ws?.pages.length ?? 0) > 1}
           <label class="superpose" title="Trace toutes les pages actives (Pages > Sélectionner), une couleur par page">
             <input type="checkbox" checked={ctx.superposePages} onchange={(e) => (ctx.superposePages = e.currentTarget.checked)} /> Superposer les pages

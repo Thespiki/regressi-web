@@ -6,7 +6,8 @@
    */
   import { untrack } from 'svelte';
   import { app } from '../state.svelte';
-  import { MODELES_PREDEFINIS, expressionModele, initialiser, type GenreModele } from '../../core/modele/predefinis';
+  import { MODELES_PREDEFINIS, type GenreModele } from '../../core/modele/predefinis';
+  import { appliquerPredefini } from '../modelesPredefinis';
   import { lireConfigGraphe } from '../graph/config';
   import { Modelisation } from '../../core/modele/modelisation';
   import { ctxVariables, type ContexteGraphe } from '../contexte.svelte';
@@ -75,69 +76,15 @@
     return pts.join(' ');
   }
 
-  /** Paramètres et grandeurs déjà pris : un modèle ajouté prend d'autres noms (a1, τ1…) */
-  function nomPris(n: string, ajout: boolean) {
-    const ws = ctx.ws;
-    const g = ws?.byName(n);
-    if (g && g.kind !== 'parametre') return true;
-    return ajout && !!ctx.modele?.parametres.some((p) => p.nom === n);
-  }
-
   function lignesActuelles(): string[] {
     return ctx.texteModele.split(/\r?\n/).filter((l) => l.trim() !== '');
   }
 
   /** Prédéfini (ModeleBtnClick puis NouveauBtnClick / AjouteBtnClick) */
-  function appliquerPredefini(genre: GenreModele, ajout: boolean) {
-    const ws = ctx.ws, m = ctx.modele;
-    const doc = ws?.doc;
-    if (!ws || !doc || !m) return;
-    const nX = cx, nY = cy;
-    if (!nX || !nY || !ws.byName(nX) || !ws.byName(nY)) {
-      erreur = "Choisissez d'abord l'abscisse et l'ordonnée du graphe";
-      return;
-    }
-    const expr = expressionModele(genre, nX, nY, (n) => nomPris(n, ajout), doc.angleEnDegre, cosinus);
-    if (expr.radians && doc.angleEnDegre) {
-      doc.angleEnDegre = false;
-      ws.rebuild();
-    }
-    const d = ws.pages[ctx.page];
-    const X = Array.from(d?.vars.get(ws.byName(nX)!.id) ?? []);
-    const Y = Array.from(d?.vars.get(ws.byName(nY)!.id) ?? []);
-    const init = initialiser(genre, X, Y, doc.angleEnDegre, expr, cosinus);
-    const nouvelles = init?.lignes ?? expr.lignes;
-    const noms = init?.noms ?? expr.noms;
-    const lignes = ajout ? [...lignesActuelles(), ...nouvelles] : nouvelles;
-    // valeurs des paramètres déjà ajustés, gardées en cas d'ajout
-    const anciens = ajout ? m.parametres.map((p) => ({ nom: p.nom, v: m.valeurParam(ctx.page, p) })) : [];
-    ctx.texteModele = lignes.join('\n');
-    m.compiler(lignes);
-    if (!m.definie) {
-      ctx.rafraichir();
-      fermer();
-      return;
-    }
-    const n = doc.pages[ctx.page].nmes;
-    m.modeles.forEach((_, k) => {
-      if (!ajout || k >= existant) m.setBornes(ctx.page, k, 0, n - 1);
-    });
-    for (const a of anciens) {
-      const g = m.parametres.find((p) => p.nom === a.nom);
-      if (g && Number.isFinite(a.v)) m.setValeurParam(ctx.page, g, a.v);
-    }
-    if (init) {
-      noms.forEach((nom, k) => {
-        const g = m.parametres.find((p) => p.nom === nom);
-        if (g && Number.isFinite(init.valeurs[k])) m.setValeurParam(ctx.page, g, init.valeurs[k]);
-      });
-      ctx.lancerModele(true);
-    } else {
-      app.info("L'allure des données ne correspond pas à ce modèle : ajustez les paramètres à la main", 'erreur');
-      ctx.lancerModele(false);
-    }
-    app.modifie = true;
-    fermer();
+  function appliquer(genre: GenreModele, ajout: boolean) {
+    const e = appliquerPredefini(ctx, genre, { nX: cx, nY: cy, ajout, cosinus });
+    if (e) erreur = e;
+    else fermer();
   }
 
   /** Onglet Manuelle : vérifie l'expression sans rien changer (bouton Syntaxe) */
@@ -194,7 +141,7 @@
       erreur = 'Cliquez sur un modèle';
       return;
     }
-    appliquerPredefini(choisi, ajout);
+    appliquer(choisi, ajout);
   }
 
   function touche(e: KeyboardEvent) {
@@ -243,7 +190,7 @@
               class:choisi={choisi === m.genre}
               title={`${m.aide} (double-clic : ${existant ? 'remplacer le modèle' : 'OK'})`}
               onclick={() => { choisi = m.genre; erreur = ''; }}
-              ondblclick={() => appliquerPredefini(m.genre, false)}
+              ondblclick={() => appliquer(m.genre, false)}
             >
               <svg viewBox="0 0 60 38" width="60" height="38" aria-hidden="true">
                 <path d="M4 34 H57 M4 34 V2" stroke="#888" fill="none" stroke-width="0.8" />

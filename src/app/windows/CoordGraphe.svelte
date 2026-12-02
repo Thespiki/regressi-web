@@ -109,7 +109,7 @@
     if (courbes.length >= MAX_COURBES) return void (erreur = `Six courbes au maximum`);
     const y = noms.find((n) => n !== c.x && !pris.has(n));
     if (!y) return void (erreur = 'Toutes les grandeurs sont déjà tracées');
-    courbes.push({ x: c.x, y, couleur: COULEURS_INIT[courbes.length % COULEURS_INIT.length], ligne: 0, trace: TRACE_POINT, motif: 0, monde: MONDE_GAUCHE });
+    courbes.push({ x: c.x, y, couleur: COULEURS_INIT.find((v) => !courbes.some((k) => k.couleur === v)) ?? COULEURS_INIT[courbes.length % COULEURS_INIT.length], ligne: 0, trace: TRACE_POINT, motif: 0, monde: MONDE_GAUCHE });
     courante = courbes.length - 1;
   }
 

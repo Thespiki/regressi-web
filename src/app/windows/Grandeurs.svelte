@@ -232,6 +232,46 @@
     }
   });
 
+  /** Bulles d'aide de la palette (Hint des boutons de l'onglet Expressions de Regressi Windows) */
+  const AIDE_FONCTIONS: Record<string, string> = {
+    'i': 'Indice du point courant (0 pour le premier)',
+    'Npoints': 'Nombre de points de la page',
+    '[i]': 'x[i] = valeur de x pour le point courant',
+    '[i+1]': 'x[i+1] = valeur de x pour le point suivant',
+    '[i-1]': 'x[i-1] = valeur de x pour le point précédent',
+    'pi': 'π = 3,14159…',
+    'sin(': 'sinus', 'cos(': 'cosinus', 'tan(': 'tangente',
+    'exp(': 'exponentielle', 'ln(': 'logarithme népérien', 'log(': 'logarithme décimal',
+    'sqrt(': 'racine carrée', 'sqr(': 'carré', 'abs(': 'valeur absolue ; abs(x+j*y) = module de x+j*y',
+    'asin(': 'arcsinus', 'acos(': 'arccosinus', 'atan(': 'arctangente entre -π/2 et +π/2 (voir arg pour -π à +π)',
+    'int(': 'partie entière', 'round(': 'arrondi à l’entier le plus proche',
+    'min(': 'minimum d’une expression', 'max(': 'maximum d’une expression',
+    'moy(': 'moy(exp) = moyenne d’une expression', 'somme(': 'somme(exp) = somme sur tous les points',
+    'stdev(': 'écart-type d’une expression', 'efftout(': 'valeur efficace calculée sur l’ensemble du signal',
+    'moyF(': 'moyenne dans l’espace des fréquences', 'sommeF(': 'somme dans l’espace des fréquences',
+    'gauss(': 'gauss(x, moyenne, écart-type) : densité de la loi normale', 'poisson(': 'poisson(k, moyenne) = probabilité de k avec la loi de Poisson',
+    'binom(': 'binom(moyenne, n, k) = probabilité de k succès sur n (p = moyenne/n)', 'cnp(': 'coefficient binomial',
+    'diff(': 'diff(y, x) = dérivée dy/dx', 'diff2(': 'diff2(y, x) = dérivée seconde d²y/dx²',
+    'intg(': 'intg(f, x) = intégrale de f selon x', 'intgd(': 'intgd(x, a, b, f(x)) = intégrale de f(x) entre a et b (x variable muette)',
+    'aire(': 'aire(y, x) = aire délimitée par la courbe y(x)',
+    'pente(': 'pente(y, x) = pente a de la droite y = ax + b', 'origine(': 'origine(y, x) = ordonnée à l’origine b de y = ax + b',
+    'eff(': 'eff(x) = valeur efficace sur une période (AC+DC)', 'freq(': 'fréquence ; seuil en option : freq(y, seuil)',
+    'phase(': 'phase(x, y) = phase(y) - phase(x)', 'pos(': 't0 = pos(t, équation) : valeur de t pour laquelle l’équation est vérifiée',
+    'init(': 'init(x) = première valeur de x', 'env(': 'enveloppe du signal', 'harm(': 'harm(x, début, fin) = somme des harmoniques de x',
+    'corr(': 'corr(y, x) = corrélation de y et x, fonction de tcorr', 'tcorr(': 'abscisse (décalage temporel) associée à corr()',
+    'filtre(': 'filtre(x, G(f)) = x filtré par le gain complexe G(f)',
+    'lisseC(': 'lissage par moyenne centrée', 'lisseF(': 'lissage par moyenne glissante',
+    'freqInst(': 'fréquence instantanée', 'effInst(': 'valeur efficace instantanée', 'phaseC(': 'phase rendue continue',
+    'creneau(': 'signal créneau', 'triangle(': 'signal triangle', 'peigne(': 'peigne(t, dt) = peigne de Dirac de pas dt',
+    'bitrand(': 'bit aléatoire',
+    'if(': 'if(test, valeur si vrai, valeur sinon)', 'piecewise(': 'piecewise([test, valeur], …, sinon)',
+    'solve(': 'solve(expression = expression [, mini, maxi]) : solution de l’équation',
+    'sinc(': 'sinc(x) = sin(x)/x', 'erf(': 'fonction erreur', 'gamma(': 'fonction gamma', 'fact(': 'factorielle',
+    'ech(': 'échelon : 0 si x<0, 1 si x>0', 'sign(': 'signe : -1 si x<0, +1 si x>0',
+    'rand(': 'rand(x) = valeur aléatoire entre 0 et x', 'noise(': 'noise(x) = bruit gaussien centré d’écart-type x',
+    'bessel(': 'fonction de Bessel', 'modul(': 'modul(x, début, fin) = x ramené entre début et fin (modulo)',
+  };
+
   const erreursMemo = $derived.by(() => {
     app.version;
     return app.ws?.erreurs ?? [];
@@ -353,7 +393,7 @@
         </div>
         <div class="liste">
           {#each listeCategorie as l}
-            <div role="button" tabindex="-1" onclick={() => inserer(l)} onkeydown={() => {}}>{l}</div>
+            <div role="button" tabindex="-1" title={AIDE_FONCTIONS[l]} onclick={() => inserer(l)} onkeydown={() => {}}>{l}</div>
           {/each}
         </div>
       </div>
