@@ -4,9 +4,12 @@
   import { app } from '../state.svelte';
   import { saisir } from '../questions.svelte';
   import { ICONES } from '../icons';
-  import { bornesAuto, bornesLog, couleurDelphi, dessiner, type Courbe, type Repere } from '../graph/plot';
+  import { bornesAuto, bornesLog, couleurDelphi, dessiner, type Courbe, type EchelleY, type Repere } from '../graph/plot';
   import { bSpline } from '../../core/calc/bspline';
-  import { GRAD_LOG, lireConfigGraphe, lireOptionsGraphe, OG_GRILLE, OG_ORTHONORME, TRACE_LIGNE, TRACE_POINT } from '../graph/config';
+  import {
+    GRAD_LOG, lireConfigGraphe, lireOptionsGraphe, MONDE_DROITE, MONDE_GAUCHE, MONDE_SANS, OG_GRILLE, OG_MEME_ECHELLE, OG_MEME_ZERO,
+    OG_ORTHONORME, OG_POLAIRE, OG_SEPAREES, OG_ZERO_GRADUE, TRACE_LIGNE, TRACE_POINT, type OptionsGraphe,
+  } from '../graph/config';
   import CoordGraphe from './CoordGraphe.svelte';
   import { formatNombre, lireNombre } from '../format';
   import { interpole, penteLocale, pointProche, unitePente } from '../graph/outils';
@@ -191,7 +194,7 @@
   let manuel = $state<Record<keyof Bornes, string> | null>(null);
   interface Pointe { x: number; y: number; i?: number; nomY?: string; pente?: number }
   let reticules = $state<Pointe[]>([]);
-  let tangentes = $state<Required<Pick<Pointe, 'x' | 'y' | 'pente'>>[]>([]);
+  let tangentes = $state<(Required<Pick<Pointe, 'x' | 'y' | 'pente'>> & { nomY?: string })[]>([]);
   type Dessin = { k: 'texte'; x: number; y: number; texte: string } | { k: 'ligne'; x1: number; y1: number; x2: number; y2: number };
   let dessins = $state<Dessin[]>([]);
   /** position suivant la souris (réticules, tangente) */
@@ -223,7 +226,7 @@
     fin: number;
   }
 
-  const donnees = $derived.by((): { courbes: Courbe[]; modeles: Courbe[]; bornes: Borne[]; nomX: string; nomY: string; nomsY?: { texte: string; couleur: string }[]; grille: boolean; logX?: boolean; logY?: boolean } => {
+  const donnees = $derived.by((): { courbes: Courbe[]; modeles: Courbe[]; bornes: Borne[]; nomX: string; nomY: string; nomsY?: { texte: string; couleur: string }[]; grille: boolean; logX?: boolean; logY?: boolean; opt?: OptionsGraphe | null } => {
     ctx.version;
     const ws = ctx.ws;
     const vide = { courbes: [], modeles: [], bornes: [], nomX: '', nomY: '', grille: false };
@@ -257,6 +260,7 @@
     const x = gx && d ? d.vars.get(gx.id) : undefined;
     // Superposition des pages actives (option « Superposer les pages » : une couleur par page)
     const superpose = !ctx.parametres && ctx.superposePages && ws.pages.length > 1;
+    const separees = !!opt && (opt.options & OG_SEPAREES) !== 0 && nomsY.length > 1;
     const pagesTracees = superpose ? ws.doc.pages.map((p, k) => (p.active || k === page ? k : -1)).filter((k) => k >= 0) : [page];
     if (x) {
       for (const pg of pagesTracees) {
@@ -268,10 +272,15 @@
           const y = gy ? dp.vars.get(gy.id) : undefined;
           if (!y) return;
           const c = cfg.find((c) => c.y === ny);
+          // « Abscisse unique » décochée : chaque courbe garde son abscisse (même axe pour toutes)
+          const gxc = c && c.x !== nomX ? ws.byName(c.x) : undefined;
+          const xc = (gxc && dp.vars.get(gxc.id)) || xp;
           const couleursInit = ['#000', '#00f', '#f00', '#800080', '#008000', '#000080'];
           out.push({
-            x: xp, y, nomY: ny,
-            ux: ctx.afficheIncert ? ws.colonneIncertitude(pg, gx!) : undefined,
+            x: xc, y, nomY: ny,
+            monde: c?.monde ?? MONDE_GAUCHE,
+            bande: separees ? k : undefined,
+            ux: ctx.afficheIncert ? ws.colonneIncertitude(pg, gxc ?? gx!) : undefined,
             uy: ctx.afficheIncert && gy ? ws.colonneIncertitude(pg, gy) : undefined,
             couleur: superpose && nomsY.length === 1 ? COULEURS_PAGES[(pg + 1) % COULEURS_PAGES.length] : c ? couleurDelphi(c.couleur) : couleursInit[k % couleursInit.length],
             // TRACE de Regressi : bit 0 = ligne, bit 1 = point
@@ -280,11 +289,15 @@
             motif: c?.motif,
             taille: opt ? Math.max(2, opt.dimPoint + 1) : undefined,
             epaisseur: opt ? Math.max(1.2, opt.epaisseur) : undefined,
-            lisse: c && c.ligne === 2 && (c.trace & TRACE_LIGNE) !== 0 ? lissage(xp, y, opt?.ordreLissage ?? 3) : undefined,
+            lisse: c && c.ligne === 2 && (c.trace & TRACE_LIGNE) !== 0 ? lissage(xc, y, opt?.ordreLissage ?? 3) : undefined,
           });
         });
       }
-      // Courbes des modèles
+      // Courbes des modèles : même axe que la grandeur modélisée
+      const axeDe = (ny: string) => {
+        const k = out.find((c) => c.nomY === ny);
+        return { monde: k?.monde, bande: k?.bande };
+      };
       const mod = ctx.modele;
       if (mod?.definie && ctx.voletModele) {
         const tous = [...mod.modeles.map((m) => ({ m, sup: false })), ...mod.superposes.map((m) => ({ m, sup: true }))];
@@ -313,11 +326,11 @@
               xs[j] = xmin + ((xmax - xmin) * j) / N;
               ys[j] = mod.evaluer(m, page, d0, undefined, xs[j]);
             }
-            modeles.push({ x: xs, y: ys, couleur, points: false, ligne: true, nomY: m.y.nom });
+            modeles.push({ x: xs, y: ys, couleur, points: false, ligne: true, nomY: m.y.nom, ...axeDe(m.y.nom) });
           } else {
             const ys = new Float64Array(d!.nmes).fill(NaN);
             for (let i = d0; i <= f0; i++) ys[i] = mod.evaluer(m, page, i);
-            modeles.push({ x, y: ys, couleur, points: false, ligne: true, nomY: m.y.nom });
+            modeles.push({ x, y: ys, couleur, points: false, ligne: true, nomY: m.y.nom, ...axeDe(m.y.nom) });
           }
         });
         }
@@ -328,7 +341,7 @@
       return g?.unite ? `${nom}/${g.unite}` : nom;
     };
     const nomsColores = nomsY.map((ny) => ({ texte: etiquette(ny), couleur: out.find((k) => k.nomY === ny)?.couleur ?? '#000' }));
-    return { courbes: out, modeles, bornes, nomX: etiquette(nomX), nomY: nomsY.map(etiquette).join(' ; '), nomsY: superpose ? undefined : nomsColores, grille: !!opt && (opt.options & OG_GRILLE) !== 0, logX: opt?.gradX === GRAD_LOG, logY: opt?.gradY === GRAD_LOG };
+    return { courbes: out, modeles, bornes, nomX: etiquette(nomX), nomY: nomsY.map(etiquette).join(' ; '), nomsY: superpose ? undefined : nomsColores, grille: !!opt && (opt.options & OG_GRILLE) !== 0, logX: opt?.gradX === GRAD_LOG, logY: opt?.gradY === GRAD_LOG, opt };
   });
 
   /** Identification des pages superposées (IdentifierPages) */
@@ -430,6 +443,95 @@
     return bSpline(X, Y, ordre) ?? undefined;
   }
 
+  /** Bornes d'un axe : « Zéro inclus » impose le zéro (Tmonde.Reset), sinon les valeurs extrêmes */
+  function bornesAxe(valeurs: Float64Array[], log: boolean, zero: boolean | undefined): [number, number] {
+    if (log) return bornesLog(valeurs);
+    if (zero === undefined) return bornesAuto(valeurs, true);
+    if (!zero) return bornesAuto(valeurs, false);
+    const [a, b] = bornesAuto([...valeurs, new Float64Array([0])], false);
+    // pas de marge sous le zéro quand toutes les valeurs sont positives (et inversement)
+    return [a < 0 && valeurs.every((v) => v.every((z) => !(z < 0))) ? 0 : a, b > 0 && valeurs.every((v) => v.every((z) => !(z > 0))) ? 0 : b];
+  }
+
+  /** Même position du zéro sur deux axes (« Zéros Y identiques ») : on élargit l'axe où il est le plus bas */
+  function alignerZeros(g: [number, number], d: [number, number]): [[number, number], [number, number]] {
+    const f = (e: [number, number]) => (0 - e[0]) / (e[1] - e[0]);
+    const fg = f(g), fd = f(d);
+    if (!(fg >= 0 && fg <= 1 && fd >= 0 && fd <= 1) || Math.abs(fg - fd) < 1e-9) return [g, d];
+    // x = fraction commune (la plus grande) : min = -x·max/(1-x)
+    const x = Math.max(fg, fd);
+    const ajuste = (e: [number, number]): [number, number] => (x < 1 ? [(-x * e[1]) / (1 - x), e[1]] : e);
+    return fg < fd ? [ajuste(g), d] : [g, ajuste(d)];
+  }
+
+  /**
+   * Répartition des courbes entre les axes (MONDE), courbes séparées, coordonnées polaires
+   * et bornes automatiques de chaque axe (TgrapheReg.chercheMonde)
+   */
+  function axesSecondaires(c: typeof donnees) {
+    const opt = residus || ctx.parametres ? null : (c.opt ?? null);
+    const o = opt?.options ?? 0;
+    let courbes = c.courbes, modeles = c.modeles;
+    // Polaire : abscisse = angle, ordonnée = rayon ; tracé de (r cos θ, r sin θ) en repère orthonormé
+    const polaire = (o & OG_POLAIRE) !== 0 && !c.logX && !c.logY;
+    if (polaire) {
+      const k = ctx.ws?.doc.angleEnDegre ? Math.PI / 180 : 1;
+      const conv = (q: Courbe): Courbe => {
+        const n = Math.min(q.x.length, q.y.length);
+        const X = new Float64Array(n), Y = new Float64Array(n);
+        for (let i = 0; i < n; i++) {
+          X[i] = q.y[i] * Math.cos(q.x[i] * k);
+          Y[i] = q.y[i] * Math.sin(q.x[i] * k);
+        }
+        return { ...q, x: X, y: Y, lisse: undefined, ux: undefined, uy: undefined, monde: MONDE_GAUCHE, bande: undefined };
+      };
+      courbes = courbes.map(conv);
+      modeles = modeles.map(conv);
+    }
+    const de = (m: number) => courbes.filter((q) => (q.monde ?? MONDE_GAUCHE) === m && q.bande === undefined);
+    const tous = (q: Courbe[]) => q.map((k) => k.y);
+    const gauche = polaire ? courbes : de(MONDE_GAUCHE), droite = polaire ? [] : de(MONDE_DROITE), sans = polaire ? [] : de(MONDE_SANS);
+    const zero = (z: boolean | undefined) => (opt ? z : undefined);
+    const bx = bornesAxe(courbes.map((k) => k.x), !!c.logX, polaire ? true : zero(opt?.zeroX));
+    let by = bornesAxe(tous(gauche.length ? gauche : courbes), !!c.logY, polaire ? true : zero(opt?.zeroY));
+    let bd: [number, number] | null = droite.length ? bornesAxe(tous(droite), opt?.gradD === GRAD_LOG, zero(opt?.zeroD)) : null;
+    // Échelles identiques : même étendue sur les axes de gauche et de droite (et toutes les bandes)
+    if (bd && (o & OG_MEME_ECHELLE)) {
+      by = bd = [Math.min(by[0], bd[0]), Math.max(by[1], bd[1])];
+    }
+    if (bd && (o & OG_MEME_ZERO) && !c.logY && opt?.gradD !== GRAD_LOG) [by, bd] = alignerZeros(by, bd);
+    const nomDe = (q: Courbe[]) => q.filter((k, i) => q.findIndex((z) => z.nomY === k.nomY) === i).map((k) => ({ texte: etiquetteY(k.nomY), couleur: k.couleur }));
+    // courbes séparées : une bande par ordonnée
+    const separees = courbes.some((q) => q.bande !== undefined);
+    let bandes: EchelleY[] | undefined;
+    if (separees) {
+      const n = Math.max(...courbes.map((q) => q.bande ?? 0)) + 1;
+      const parBande = Array.from({ length: n }, (_, k) => courbes.filter((q) => q.bande === k));
+      let bb = parBande.map((q) => bornesAxe(tous(q), !!c.logY, zero(opt?.zeroY)));
+      if (o & OG_MEME_ECHELLE) {
+        const tout: [number, number] = [Math.min(...bb.map((e) => e[0])), Math.max(...bb.map((e) => e[1]))];
+        bb = bb.map(() => tout);
+      }
+      bandes = parBande.map((q, k) => ({ ymin: bb[k][0], ymax: bb[k][1], log: c.logY, nom: q[0] ? etiquetteY(q[0].nomY) : '', couleur: q[0]?.couleur }));
+    }
+    const nomsG = nomDe(gauche);
+    return {
+      courbes, modeles, polaire,
+      bornes: { xmin: bx[0], xmax: bx[1], ymin: by[0], ymax: by[1] },
+      nomY: polaire ? '' : nomsG.map((n) => n.texte).join(' ; ') || c.nomY,
+      nomsY: polaire || !c.nomsY ? undefined : nomsG,
+      droite: bd ? { ymin: bd[0], ymax: bd[1], log: opt?.gradD === GRAD_LOG, nomsY: nomDe(droite) } : undefined,
+      sans: sans.length ? (() => { const e = bornesAxe(tous(sans), false, true); return { ymin: e[0], ymax: e[1] }; })() : undefined,
+      bandes,
+      zeroGradue: (o & OG_ZERO_GRADUE) !== 0 || polaire,
+    };
+  }
+
+  function etiquetteY(nom: string) {
+    const g = ctx.ws?.byName(nom);
+    return g?.unite ? `${nom}/${g.unite}` : nom;
+  }
+
   /** Option ORTHO de la section GRAPHE VAR (fichiers issus du pointage vidéo) */
   function orthonorme(): boolean {
     if (residus || ctx.parametres || !ctx.ws) return false;
@@ -447,17 +549,15 @@
     canvas.height = Math.round(h * dpr);
     const ctx = canvas.getContext('2d')!;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const ax = axesSecondaires(c);
     let b: Bornes;
     if (vue) b = vue;
-    else {
-      const [xmin, xmax] = c.logX ? bornesLog(c.courbes.map((k) => k.x)) : bornesAuto(c.courbes.map((k) => k.x), true);
-      const [ymin, ymax] = c.logY ? bornesLog(c.courbes.map((k) => k.y)) : bornesAuto(c.courbes.map((k) => k.y), true);
-      b = { xmin, xmax, ymin, ymax };
-    }
-    const visibles = courbesAnimees(c.courbes);
-    repere = dessiner(ctx, w, h, { nomX: c.nomX, nomY: c.nomY, nomsY: c.nomsY, grille: c.grille, logX: c.logX, logY: c.logY, ...b }, [...visibles, ...c.modeles]);
+    else b = ax.bornes;
+    const visibles = courbesAnimees(ax.courbes);
+    const axes = () => ({ nomX: c.nomX, nomY: ax.nomY, nomsY: ax.nomsY, grille: c.grille, logX: c.logX, logY: c.logY, droite: ax.droite, sans: ax.sans, bandes: ax.bandes, zeroGradue: ax.zeroGradue, ...b });
+    repere = dessiner(ctx, w, h, axes(), [...visibles, ...ax.modeles]);
     // Repère orthonormé (option ORTHO, données de pointage vidéo) : même échelle sur les deux axes
-    if (!vue && !c.logX && !c.logY && orthonorme()) {
+    if (!vue && !c.logX && !c.logY && (orthonorme() || ax.polaire)) {
       const r0 = repere;
       const kx = (b.xmax - b.xmin) / (r0.droite - r0.gauche), ky = (b.ymax - b.ymin) / (r0.bas - r0.haut);
       const k = Math.max(kx, ky);
@@ -465,7 +565,7 @@
         const cx = (b.xmin + b.xmax) / 2, cy = (b.ymin + b.ymax) / 2;
         const dx = (k * (r0.droite - r0.gauche)) / 2, dy = (k * (r0.bas - r0.haut)) / 2;
         b = { xmin: cx - dx, xmax: cx + dx, ymin: cy - dy, ymax: cy + dy };
-        repere = dessiner(ctx, w, h, { nomX: c.nomX, nomY: c.nomY, nomsY: c.nomsY, grille: c.grille, logX: c.logX, logY: c.logY, ...b }, [...visibles, ...c.modeles]);
+        repere = dessiner(ctx, w, h, axes(), [...visibles, ...ax.modeles]);
       }
     }
     bornesCourantes = b;
@@ -538,25 +638,27 @@
       }
     }
     // tangentes
-    const tangente = (p: { x: number; y: number; pente: number }, provisoire: boolean) => {
+    // ordonnée écran d'un point d'une courbe donnée (axe à droite, sans axe, bande…)
+    const yE = (y: number, nomY?: string) => r.versEcranYc(y, nomY ? donnees.courbes.find((k) => k.nomY === nomY) : undefined);
+    const tangente = (p: { x: number; y: number; pente: number; nomY?: string }, provisoire: boolean) => {
       const xa = r.versMondeX(r.gauche), xb = r.versMondeX(r.droite);
       g.strokeStyle = '#c00000';
       g.lineWidth = provisoire ? 1 : 1.5;
       g.setLineDash(provisoire ? [6, 4] : []);
       g.beginPath();
-      g.moveTo(r.versEcranX(xa), r.versEcranY(p.y + p.pente * (xa - p.x)));
-      g.lineTo(r.versEcranX(xb), r.versEcranY(p.y + p.pente * (xb - p.x)));
+      g.moveTo(r.versEcranX(xa), yE(p.y + p.pente * (xa - p.x), p.nomY));
+      g.lineTo(r.versEcranX(xb), yE(p.y + p.pente * (xb - p.x), p.nomY));
       g.stroke();
       g.setLineDash([]);
       g.fillStyle = '#c00000';
       g.beginPath();
-      g.arc(r.versEcranX(p.x), r.versEcranY(p.y), 3.5, 0, 2 * Math.PI);
+      g.arc(r.versEcranX(p.x), yE(p.y, p.nomY), 3.5, 0, 2 * Math.PI);
       g.fill();
     };
     tg.forEach((p) => tangente(p, false));
     // réticules : lignes de rappel et valeurs sur les axes
     const reticule = (p: Pointe, couleur: string, provisoire: boolean) => {
-      const px = r.versEcranX(p.x), py = r.versEcranY(p.y);
+      const px = r.versEcranX(p.x), py = Number.isFinite(p.y) ? yE(p.y, p.nomY) : NaN;
       g.strokeStyle = couleur;
       g.lineWidth = 1;
       g.setLineDash(provisoire ? [3, 3] : [6, 3]);
@@ -625,7 +727,7 @@
       for (const c of donnees.courbes) {
         for (let i = 0; i + 1 < Math.min(c.x.length, c.y.length); i++) {
           if (![c.x[i], c.y[i], c.x[i + 1], c.y[i + 1]].every(Number.isFinite)) continue;
-          const ax = r.versEcranX(c.x[i]), ay = r.versEcranY(c.y[i]), bx = r.versEcranX(c.x[i + 1]), by = r.versEcranY(c.y[i + 1]);
+          const ax = r.versEcranX(c.x[i]), ay = r.versEcranYc(c.y[i], c), bx = r.versEcranX(c.x[i + 1]), by = r.versEcranYc(c.y[i + 1], c);
           const l = (bx - ax) ** 2 + (by - ay) ** 2;
           const t = l ? Math.max(0, Math.min(1, ((px - ax) * (bx - ax) + (py - ay) * (by - ay)) / l)) : 0;
           const d = (ax + t * (bx - ax) - px) ** 2 + (ay + t * (by - ay) - py) ** 2;
@@ -826,7 +928,7 @@
       }
       case 'tangente': {
         const t = cible(px, py);
-        if (t && t.pente !== undefined && Number.isFinite(t.pente)) tangentes = [...tangentes, { x: t.x, y: t.y, pente: t.pente }];
+        if (t && t.pente !== undefined && Number.isFinite(t.pente)) tangentes = [...tangentes, { x: t.x, y: t.y, pente: t.pente, nomY: t.nomY }];
         return;
       }
       case 'texte': {

@@ -8,7 +8,8 @@
   import { app } from '../state.svelte';
   import type { ContexteGraphe } from '../contexte.svelte';
   import {
-    ecrireConfigGraphe, lireConfigGraphe, lireOptionsGraphe, OG_GRILLE, OG_MEME_ZERO, OG_ORTHONORME, TRACE_LIGNE, TRACE_POINT,
+    ecrireConfigGraphe, GRAD_LIN, lireConfigGraphe, lireOptionsGraphe, MONDE_DROITE, MONDE_GAUCHE, MONDE_SANS, OG_GRILLE,
+    OG_MEME_ECHELLE, OG_MEME_ZERO, OG_ORTHONORME, OG_POLAIRE, OG_SEPAREES, OG_ZERO_GRADUE, TRACE_LIGNE, TRACE_POINT,
     type ConfigCourbe,
   } from '../graph/config';
   import { couleurDelphi } from '../graph/plot';
@@ -24,9 +25,10 @@
     const lues = lireConfigGraphe(fen, nomSection).filter((c) => noms.includes(c.x) && noms.includes(c.y) && ctx.axesY.includes(c.y));
     let courbes: ConfigCourbe[] = ctx.axesY.map((y, k) => {
       const c = lues.find((c) => c.y === y);
-      return c ? { ...c, x: ctx.axeX } : { x: ctx.axeX, y, couleur: COULEURS_INIT[k % COULEURS_INIT.length], ligne: 0, trace: TRACE_POINT, motif: 0 };
+      // l'abscisse d'une courbe peut différer de celle du graphe (« Abscisse unique » décochée)
+      return c ? { ...c, x: noms.includes(c.x) ? c.x : ctx.axeX } : { x: ctx.axeX, y, couleur: COULEURS_INIT[k % COULEURS_INIT.length], ligne: 0, trace: TRACE_POINT, motif: 0, monde: MONDE_GAUCHE };
     });
-    if (!courbes.length) courbes = [{ x: ctx.axeX || noms[0], y: noms.find((n) => n !== ctx.axeX) ?? noms[0], couleur: 0, ligne: 0, trace: TRACE_POINT, motif: 0 }];
+    if (!courbes.length) courbes = [{ x: ctx.axeX || noms[0], y: noms.find((n) => n !== ctx.axeX) ?? noms[0], couleur: 0, ligne: 0, trace: TRACE_POINT, motif: 0, monde: MONDE_GAUCHE }];
     return { nomSection, fen, noms, courbes, opt: lireOptionsGraphe(fen, nomSection) };
   });
   const { nomSection, noms } = depart;
@@ -38,7 +40,13 @@
     [0x000080, 'Marron'], [0x800000, 'Bleu marine'], [0x808000, 'Sarcelle'], [0x008080, 'Olive'],
     [0xff00ff, 'Fuchsia'], [0x808080, 'Gris'], [0x00a5ff, 'Orange'],
   ];
-  const MOTIFS = ['Croix', 'Croix diag.', 'Cercle', 'Carré', 'Losange', 'Disque', 'Carré plein'];
+  /** Motifs des points (Tmotif) : valeur enregistrée et nom */
+  const MOTIFS: [number, string][] = [
+    [0, 'Croix'], [1, 'Croix diag.'], [2, 'Cercle'], [3, 'Carré'], [4, 'Losange'], [5, 'Disque'], [6, 'Carré plein'],
+    [7, 'Incertitude'], [8, 'Échantillon'], [9, 'Barre'], [11, 'Pixel'], [12, 'Réticule'],
+  ];
+  const ECHELLES: [number, string][] = [[MONDE_GAUCHE, 'à gauche'], [MONDE_DROITE, 'à droite'], [MONDE_SANS, 'sans']];
+  const MAX_COURBES = 6; // MaxOrdonnee
   const LIGNES = ['Segments', 'Modèle', 'Lissage'];
 
   let courbes = $state<ConfigCourbe[]>(depart.courbes);
@@ -47,6 +55,12 @@
   let epaisseur = $state(depart.opt.epaisseur);
   let gradX = $state(depart.opt.gradX);
   let gradY = $state(depart.opt.gradY);
+  let gradD = $state(depart.opt.gradD);
+  let zeroX = $state(depart.opt.zeroX);
+  let zeroY = $state(depart.opt.zeroY);
+  let zeroD = $state(depart.opt.zeroD);
+  // « Abscisse unique » : cochée si toutes les courbes ont la même abscisse
+  let memeX = $state(depart.courbes.every((k) => k.x === depart.courbes[0].x));
   let ordreLissage = $state(depart.opt.ordreLissage);
   const GRADUATIONS = ['linéaire', 'log.'];
   let vitesse = $state(app.vecteurVitesse);
@@ -57,6 +71,11 @@
 
   const c = $derived(courbes[Math.min(courante, courbes.length - 1)]);
   const trajectoire = $derived(courbes.length === 1 && noms.indexOf(courbes[0].x) > 0 && noms.indexOf(courbes[0].y) > 0);
+  const polaire = $derived((options & OG_POLAIRE) !== 0);
+  /** graduation et zéro de l'axe de la courbe courante (à gauche ou à droite) */
+  const adroite = $derived(c.monde === MONDE_DROITE);
+  const modeleDefini = $derived(!ctx.parametres && !!ctx.modele?.definie && ctx.voletModele);
+  let sansModele = $state(false);
   /** Pourquoi les vecteurs ne peuvent pas être tracés (vide si possible) */
   const raisonVecteurs = $derived.by(() => {
     if (trajectoire) return '';
@@ -74,16 +93,23 @@
     c.trace = oui ? c.trace | bit : c.trace & ~bit;
   }
 
-  /** Abscisse unique : la même pour toutes les courbes */
+  /** Abscisse unique : la même pour toutes les courbes (sinon seulement la courbe courante) */
   function changerAbscisse(x: string) {
-    for (const k of courbes) k.x = x;
+    if (memeX) for (const k of courbes) k.x = x;
+    else c.x = x;
+  }
+
+  function basculerMemeX(oui: boolean) {
+    memeX = oui;
+    if (oui) for (const k of courbes) k.x = courbes[0].x;
   }
 
   function ajouter() {
     const pris = new Set(courbes.map((k) => k.y));
+    if (courbes.length >= MAX_COURBES) return void (erreur = `Six courbes au maximum`);
     const y = noms.find((n) => n !== c.x && !pris.has(n));
     if (!y) return void (erreur = 'Toutes les grandeurs sont déjà tracées');
-    courbes.push({ x: c.x, y, couleur: COULEURS_INIT[courbes.length % COULEURS_INIT.length], ligne: 0, trace: TRACE_POINT, motif: 0 });
+    courbes.push({ x: c.x, y, couleur: COULEURS_INIT[courbes.length % COULEURS_INIT.length], ligne: 0, trace: TRACE_POINT, motif: 0, monde: MONDE_GAUCHE });
     courante = courbes.length - 1;
   }
 
@@ -101,8 +127,9 @@
       if (!(k.trace & (TRACE_LIGNE | TRACE_POINT))) return void (erreur = `${k.y} : cochez Ligne ou Point`);
       vus.add(k.y);
     }
-    ecrireConfigGraphe(fenetres(), $state.snapshot(courbes), { options, dimPoint, epaisseur, gradX, gradY, ordreLissage }, nomSection);
+    ecrireConfigGraphe(fenetres(), $state.snapshot(courbes), { options, dimPoint, epaisseur, gradX, gradY, gradD, zeroX, zeroY, zeroD, ordreLissage }, nomSection);
     ctx.axeX = courbes[0].x;
+    if (sansModele) ctx.voletModele = false;
     ctx.axesY = courbes.map((k) => k.y);
     if (!ctx.parametres) {
       app.vecteurVitesse = vitesse && trajectoire;
@@ -130,11 +157,14 @@
           {/each}
         </div>
         <fieldset>
-          <legend>Abscisse</legend>
+          <legend>Abscisse{memeX ? '' : ` de ${c.y}`}</legend>
           <select value={c.x} onchange={(e) => changerAbscisse(e.currentTarget.value)}>
             {#each noms as n}<option>{n}</option>{/each}
           </select>
-          <label class="grad">Graduations <select bind:value={gradX}>{#each GRADUATIONS as n, i}<option value={i}>{n}</option>{/each}</select></label>
+          {#if !polaire}
+            <label class="grad" class:gris={gradX !== GRAD_LIN}><input type="checkbox" bind:checked={zeroX} disabled={gradX !== GRAD_LIN} /> Zéro inclus</label>
+            <label class="grad">Graduations <select bind:value={gradX}>{#each GRADUATIONS as n, i}<option value={i}>{n}</option>{/each}</select></label>
+          {/if}
           <button class="supprimer" onclick={supprimer} disabled={courbes.length <= 1}><span class="moins"></span>Supprimer</button>
         </fieldset>
         <fieldset>
@@ -142,7 +172,20 @@
           <select bind:value={c.y}>
             {#each noms.filter((n) => n !== c.x) as n}<option>{n}</option>{/each}
           </select>
-          <label class="grad">Graduations <select bind:value={gradY}>{#each GRADUATIONS as n, i}<option value={i}>{n}</option>{/each}</select></label>
+          {#if !polaire}
+            <label class="grad" title="Axe de cette ordonnée : à gauche, à droite (échelle indépendante) ou sans axe">Échelle
+              <select bind:value={c.monde}>{#each ECHELLES as [v, n]}<option value={v}>{n}</option>{/each}</select>
+            </label>
+            {#if c.monde !== MONDE_SANS}
+              {#if adroite}
+                <label class="grad" class:gris={gradD !== GRAD_LIN}><input type="checkbox" bind:checked={zeroD} disabled={gradD !== GRAD_LIN} /> Zéro inclus</label>
+                <label class="grad">Graduations <select bind:value={gradD}>{#each GRADUATIONS as n, i}<option value={i}>{n}</option>{/each}</select></label>
+              {:else}
+                <label class="grad" class:gris={gradY !== GRAD_LIN}><input type="checkbox" bind:checked={zeroY} disabled={gradY !== GRAD_LIN} /> Zéro inclus</label>
+                <label class="grad">Graduations <select bind:value={gradY}>{#each GRADUATIONS as n, i}<option value={i}>{n}</option>{/each}</select></label>
+              {/if}
+            {/if}
+          {/if}
         </fieldset>
         <fieldset>
           <legend>Options de représentation de {c.y}({c.x})</legend>
@@ -160,7 +203,7 @@
           <div class="ligne">
             <label><input type="checkbox" checked={(c.trace & TRACE_POINT) !== 0} onchange={(e) => trace(TRACE_POINT, e.currentTarget.checked)} /> Point</label>
             <select bind:value={c.motif} disabled={!(c.trace & TRACE_POINT)}>
-              {#each MOTIFS as n, i}<option value={i}>{n}</option>{/each}
+              {#each MOTIFS as [v, n]}<option value={v}>{n}</option>{/each}
             </select>
             <label>Taille <input type="number" min="1" max="10" bind:value={dimPoint} /></label>
           </div>
@@ -178,18 +221,25 @@
         <button onclick={ajouter}><span class="plus">+</span> Ajouter une courbe</button>
         <button class="ok" onclick={valider}>✔ OK</button>
         <button onclick={fermer}><span class="rouge">✖</span> Abandon</button>
-        <a class="bouton-lien" href="aide/index.html" target="_blank" rel="noopener">? Aide</a>
+        <a class="bouton-lien" href="aide/coordonnees.htm" target="_blank" rel="noopener">? Aide</a>
+        {#if modeleDefini && !sansModele}
+          <button title="Ne plus tracer la modélisation (le modèle est gardé : bouton Modél. pour le retrouver)" onclick={() => (sansModele = true)}>Sans modélisation</button>
+        {/if}
         <button onclick={() => (plus = !plus)}>{plus ? 'Moins d’options' : 'Plus d’options'}</button>
       </div>
     </div>
     {#if plus}
       <fieldset class="generales">
         <legend>Options générales</legend>
-        <label><input type="checkbox" checked disabled /> Abscisse unique</label>
-        <label><input type="checkbox" checked={(options & OG_MEME_ZERO) !== 0} onchange={(e) => option(OG_MEME_ZERO, e.currentTarget.checked)} /> Zéros Y identiques</label>
-        <label>Epaisseur des traits <input type="number" min="1" max="5" bind:value={epaisseur} /></label>
+        <label title="Décochée : chaque courbe a sa propre abscisse (même axe pour toutes)"><input type="checkbox" checked={memeX} onchange={(e) => basculerMemeX(e.currentTarget.checked)} /> Abscisse unique</label>
+        <label title="Les axes de gauche et de droite ont leur zéro à la même hauteur"><input type="checkbox" checked={(options & OG_MEME_ZERO) !== 0} onchange={(e) => option(OG_MEME_ZERO, e.currentTarget.checked)} disabled={polaire} /> Zéros Y identiques</label>
+        <label title="Chaque ordonnée dans sa bande, les unes au-dessus des autres"><input type="checkbox" checked={(options & OG_SEPAREES) !== 0} onchange={(e) => option(OG_SEPAREES, e.currentTarget.checked)} disabled={polaire} /> Courbes séparées (et non superposées)</label>
+        <label title="Même échelle pour les différents axes des ordonnées"><input type="checkbox" checked={(options & OG_MEME_ECHELLE) !== 0} onchange={(e) => option(OG_MEME_ECHELLE, e.currentTarget.checked)} /> Échelles identiques</label>
+        <label title="Abscisse = angle, ordonnée = rayon"><input type="checkbox" checked={polaire} onchange={(e) => { option(OG_POLAIRE, e.currentTarget.checked); if (e.currentTarget.checked) option(OG_SEPAREES, false); }} /> Polaire</label>
+        <label title="L'axe des ordonnées passe par x = 0"><input type="checkbox" checked={(options & OG_ZERO_GRADUE) !== 0} onchange={(e) => option(OG_ZERO_GRADUE, e.currentTarget.checked)} /> Axes passant par zéro</label>
         <label><input type="checkbox" checked={(options & OG_GRILLE) !== 0} onchange={(e) => option(OG_GRILLE, e.currentTarget.checked)} /> Tracé de grille</label>
-        <label><input type="checkbox" checked={(options & OG_ORTHONORME) !== 0} onchange={(e) => option(OG_ORTHONORME, e.currentTarget.checked)} /> Axes orthonormés</label>
+        <label><input type="checkbox" checked={polaire || (options & OG_ORTHONORME) !== 0} disabled={polaire} onchange={(e) => option(OG_ORTHONORME, e.currentTarget.checked)} /> Axes orthonormés</label>
+        <label>Épaisseur des traits <input type="number" min="1" max="5" bind:value={epaisseur} /></label>
       </fieldset>
     {/if}
     {#if erreur}<div class="erreur">{erreur}</div>{/if}

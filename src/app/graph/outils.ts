@@ -9,7 +9,7 @@ export function pointProche(courbes: Courbe[], r: Repere, px: number, py: number
     const n = Math.min(c.x.length, c.y.length);
     for (let i = 0; i < n; i++) {
       if (!Number.isFinite(c.x[i]) || !Number.isFinite(c.y[i])) continue;
-      const dx = r.versEcranX(c.x[i]) - px, dy = r.versEcranY(c.y[i]) - py;
+      const dx = r.versEcranX(c.x[i]) - px, dy = r.versEcranYc(c.y[i], c) - py;
       const d = dx * dx + dy * dy;
       if (d < dmin) {
         dmin = d;
